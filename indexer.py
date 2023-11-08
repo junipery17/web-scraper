@@ -1,4 +1,5 @@
 import os
+from bs4 import BeautifulSoup
 
 def tokenize(str_to_tokenize):
     """
@@ -24,16 +25,13 @@ def tokenize(str_to_tokenize):
 
     return tokens_list
 
-def launch():
+def build_index():
     for root, dirs, files in os.walk('DEV/'):
-        for file_name in files:
-            file_path = os.path.join(root, file_name)
-            if file_path.endswith('.json'):
-                with open(file_path, 'r') as file:
-                    content = file.read()
-                    tokens = tokenize(content)
-    print('finished reading files')
-
+        file_list = [os.path.join(root, file_name) for file_name in files if file_name.endswith('.json')]
+        for file_path in file_list:
+            with open(file_path, 'r') as file:
+                soup = BeautifulSoup(file.read(), 'html.parser')
+                tokenize(soup.get_text())
 
 if __name__ == '__main__':
-    launch()
+    build_index()
