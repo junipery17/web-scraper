@@ -1,7 +1,7 @@
 class Posting:
     def __init__(self, docID : int, tfidf : int, fields : list = list(), positions : list = list()) -> None:
         '''
-        Postings Class
+        Posting Class will hold information about the term/word in a unique document
         docID: a unique integer representing a document where the term appears in
         tfidf: frequency of term used in the document
         fields: list of fields where the the term appears on the document (title, paragraph, etc.)
