@@ -1,5 +1,6 @@
 import os
-from bs4 import BeautifulSoup
+import json
+from collections import defaultdict
 
 def tokenize(str_to_tokenize):
     """
@@ -15,7 +16,6 @@ def tokenize(str_to_tokenize):
         if char.isascii() and char.isalnum():  # Currently only gets alphanumeric words (no contractions)
             token_sequence += char.lower() 
         else:
-            word_count += 1
             if token_sequence:  # Accepts single word tokens (add if sequence is not empty)
                 tokens_list.append(token_sequence)
             token_sequence = ''
@@ -26,12 +26,16 @@ def tokenize(str_to_tokenize):
     return tokens_list
 
 def build_index():
+    index_table = defaultdict(list)
+    url_table = defaultdict(str)  # Bookkeeping docID with corresponding URL
+    id_num = 0  # docID to track
+    
     for root, dirs, files in os.walk('DEV/'):
-        file_list = [os.path.join(root, file_name) for file_name in files if file_name.endswith('.json')]
-        for file_path in file_list:
-            with open(file_path, 'r') as file:
-                soup = BeautifulSoup(file.read(), 'html.parser')
-                tokenize(soup.get_text())
+        for file_name in files:
+            file_path = os.path.join(root, file_name)
+            if file_name.endswith('.json'):
+                with open(file_path, 'r') as file:
+                    data = json.loads(file.read())
 
 if __name__ == '__main__':
     build_index()
