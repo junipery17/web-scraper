@@ -1,5 +1,5 @@
 # IR23F-A3-G31
-CS 121 Assignment 2: M1
+CS 121 Assignment 3: M1
 ## Team Members
 - Siwoo Kim @siwooek
   - NetID: siwook1
