@@ -35,7 +35,17 @@ def build_index():
             file_path = os.path.join(root, file_name)
             if file_name.endswith('.json'):
                 with open(file_path, 'r') as file:
+                    id_num += 1
+                    
                     data = json.loads(file.read())
+                    url = data['url']
+                    
+                    url_table[id_num] = url  # Keep record of docID and its URL
+                    tokens_list = tokenize(data['content'])
+                    for token in tokens_list:
+                        index_table[token].append(id_num)
+                    print(f'finished indexing document {id_num}')
+    print(index_table)
 
 if __name__ == '__main__':
     build_index()
