@@ -1,6 +1,7 @@
 import os
 import json
 from collections import defaultdict
+from posting import Posting
 
 def tokenize(str_to_tokenize):
     """
@@ -30,7 +31,7 @@ def build_index():
     url_table = defaultdict(str)  # Bookkeeping docID with corresponding URL
     id_num = 0  # docID to track
     
-    for root, dirs, files in os.walk('DEV/'):
+    for root, dirs, files in os.walk('ANALYST/'):
         for file_name in files:
             file_path = os.path.join(root, file_name)
             if file_name.endswith('.json'):
@@ -41,10 +42,14 @@ def build_index():
                     url = data['url']
                     
                     url_table[id_num] = url  # Keep record of docID and its URL
+
                     tokens_list = tokenize(data['content'])
+                    
                     for token in tokens_list:
-                        index_table[token].append(id_num)
-                    print(f'finished indexing document {id_num}')
+                        positions = [i for i in range(len(tokens_list)) if tokens_list[i] == token]
+                        post = Posting(id_num, tokens_list.count(token), [], positions)
+                        index_table[token].append(post)
+                    print(f'finished indexing document {post}')
     print(index_table)
 
 if __name__ == '__main__':
