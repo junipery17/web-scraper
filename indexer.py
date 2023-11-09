@@ -36,21 +36,28 @@ def build_index():
             file_path = os.path.join(root, file_name)
             if file_name.endswith('.json'):
                 with open(file_path, 'r') as file:
-                    id_num += 1
+                    id_num += 1 # Increments the id_num for unique docIDs
                     
                     data = json.loads(file.read())
                     url = data['url']
                     
                     url_table[id_num] = url  # Keep record of docID and its URL
 
-                    tokens_list = tokenize(data['content'])
+                    tokens_list = tokenize(data['content']) # Obtain the tokens/terms from the current doc
                     
-                    for token in tokens_list:
+                    # Add each token to dictionary plus the positions
+                    # Iterate over a set of tokens because we don't append the same Posting if it appears
+                    #   more than once in the same document
+                    for token in set(tokens_list):
                         positions = [i for i in range(len(tokens_list)) if tokens_list[i] == token]
                         post = Posting(id_num, tokens_list.count(token), [], positions)
-                        index_table[token].append(post)
-                    print(f'finished indexing document {post}')
-    print(index_table)
+                                # Posting(docID, frequency, fields, positions)
+                        index_table[token].append(post) # Append the Posting class specific to this term and document
+                        #print(f'Added {token} <-- {post}')
+                    print(f'finished indexing document {id_num}')
+    disk_dump = json.dumps({key: [obj.__dict__ for obj in value] for key, value in index_table.items()})
+    with open('indexes.json', 'w') as file:
+        file.write(disk_dump)
 
 if __name__ == '__main__':
     build_index()
