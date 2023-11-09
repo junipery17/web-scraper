@@ -23,3 +23,6 @@ class Posting:
 
     def get_positions(self):
         return self.positions
+
+    def __repr__(self):
+        return f'docID: {self.docID}, TFIDF: {self.tfidf}'
