@@ -25,4 +25,4 @@ class Posting:
         return self.positions
 
     def __repr__(self):
-        return f'docID: {self.docID}, TFIDF: {self.tfidf}'
+        return f'docID: {self.docID}, TFIDF: {self.tfidf}, fields: {self.fields}, positions: {self.positions}'
