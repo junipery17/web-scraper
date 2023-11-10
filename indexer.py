@@ -3,7 +3,7 @@ import json
 from collections import defaultdict
 from posting import Posting
 
-def tokenize(str_to_tokenize):
+def tokenize(str_to_tokenize : str):
     """
     Reads in a string and returns a list of tokens from string.
 
@@ -26,7 +26,11 @@ def tokenize(str_to_tokenize):
 
     return tokens_list
 
-def dump_to_disk(index_table):
+def dump_to_disk(index_table: dict[str, list[Posting]]):
+    '''
+    Dump information in the index table holding terms associated to a list of Postings for that term
+    by writing into a file.
+    '''
     with open('indexes.txt', 'a', newline='') as file:
         for key, value in index_table.items():
             file.write(f'{repr({key: value})}\n')
@@ -39,7 +43,14 @@ def read_indexes():
                 post_list = eval(repr(postings))  # Gets actual postings list
                 print(token, [eval(repr(post)) for post in post_list])  # Prints actual Posting object
 
-def build_index():
+def build_index() -> tuple[dict[str, list[Posting]], dict[int, str]]:
+    '''
+    Creates an index table of all terms found in crawled documents/files.
+    Each term is associated with a list of Postings that tracks holds information of the term in a document.
+
+    :return: A tuple holding the dictionary of terms associated with Postings tracking information of 
+    the term in documents and another dictionary with unique documentID integers linked to document names.
+    '''
     index_table = defaultdict(list)
     url_table = defaultdict(str)  # Bookkeeping docID with corresponding URL
     id_num = 0  # docID to track
@@ -68,6 +79,8 @@ def build_index():
                         index_table[token].append(post) # Append the Posting class specific to this term and document
                         #print(f'Added {token} <-- {post}')
                     print(f'finished indexing document {id_num}')
+    return (index_table, url_table)
 
 if __name__ == '__main__':
-    build_index()
+    index_table, url_table = build_index()
+    dump_to_disk(index_table)
