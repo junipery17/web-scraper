@@ -26,6 +26,19 @@ def tokenize(str_to_tokenize):
 
     return tokens_list
 
+def dump_to_disk(index_table):
+    with open('indexes.txt', 'a', newline='') as file:
+        for key, value in index_table.items():
+            file.write(f'{repr({key: value})}\n')
+    # read_indexes()
+            
+def read_indexes():
+    with open('indexes.txt', 'r') as file:        
+        for line in file.readlines():
+            for token, postings in eval(line).items():  # eval(line) returns a dictionary of current token and its postings
+                post_list = eval(repr(postings))  # Gets actual postings list
+                print(token, [eval(repr(post)) for post in post_list])  # Prints actual Posting object
+
 def build_index():
     index_table = defaultdict(list)
     url_table = defaultdict(str)  # Bookkeeping docID with corresponding URL
@@ -55,9 +68,6 @@ def build_index():
                         index_table[token].append(post) # Append the Posting class specific to this term and document
                         #print(f'Added {token} <-- {post}')
                     print(f'finished indexing document {id_num}')
-    disk_dump = json.dumps({key: [obj.__dict__ for obj in value] for key, value in index_table.items()})
-    with open('indexes.json', 'w') as file:
-        file.write(disk_dump)
 
 if __name__ == '__main__':
     build_index()
