@@ -52,6 +52,28 @@ def read_indexes():
                 post_list = eval(repr(postings))  # Gets actual postings list
                 print(token, [eval(repr(post)) for post in post_list])  # Prints actual Posting object
 
+def merge_files(file1, file2):
+    with open(file1, 'r') as f1, open(file2, 'r') as f2, open('merge.txt', 'a') as file:
+        posting1 = f1.readline()
+        posting2 = f2.readline()
+        
+        while posting1 and posting2:  # keeps going until one is empty
+            key1 = list(eval(posting1).keys())[0]
+            key2 = list(eval(posting2).keys())[0]
+            value1 = list(eval(posting1).values())
+            value2 = list(eval(posting2).values())
+            if key1 == key2:
+                posting1 = f1.readline()
+                posting2 = f2.readline()
+                joined_post = sorted(value1 + value2)
+                file.write(f'{repr({key1: joined_post})}\n')
+            elif key1 < key2:
+                posting1 = f1.readline()
+            else:
+                posting2 = f2.readline()
+            print('added it')
+    print('ended')
+
 def build_index() -> tuple[dict[str, list[Posting]], dict[int, str]]:
     '''
     Creates an index table of all terms found in crawled documents/files.
@@ -91,6 +113,7 @@ def build_index() -> tuple[dict[str, list[Posting]], dict[int, str]]:
     return (index_table, url_table)
 
 if __name__ == '__main__':
-    index_table, url_table = build_index()
-    dump_index_to_disk(index_table)
-    dump_url_to_disk(url_table)
+    #index_table, url_table = build_index()
+    #dump_index_to_disk(index_table)
+    #dump_url_to_disk(url_table)
+    merge_files('indexes1.txt', 'indexes2.txt')
