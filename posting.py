@@ -26,3 +26,8 @@ class Posting:
 
     def __repr__(self):
         return f'Posting({self.docID}, {self.tfidf}, {self.fields}, {self.positions})'
+    
+    def __gt__(self, other):
+        if isinstance(other, Posting):
+            return self.docID > other.get_docID()
+        raise ValueError()
