@@ -2,6 +2,7 @@ import os
 import json
 from collections import defaultdict
 from posting import Posting
+from bs4 import BeautifulSoup
 
 def tokenize(str_to_tokenize : str):
     """
@@ -31,7 +32,7 @@ def dump_index_to_disk(index_table: dict[str, list[Posting]]):
     Dump information in the index table holding terms associated to a list of Postings for that term
     by writing into a file.
     '''
-    with open('indexes.txt', 'a', newline='') as file:
+    with open('indexes.txt', 'w', newline='') as file:
         for key, value in index_table.items():
             file.write(f'{repr({key: value})}\n')
     # read_indexes()
@@ -40,7 +41,7 @@ def dump_url_to_disk(url_table: dict[int, str]):
     '''
     Dump information in the url table holding unique documentID integers associated to URLs/documents.
     '''
-    with open('urls.txt', 'a', newline='') as file:
+    with open('urls.txt', 'w', newline='') as file:
         for key, value in url_table.items():
             file.write(f'{repr({key: value})}\n')
     # read_indexes()
@@ -68,15 +69,16 @@ def build_index() -> tuple[dict[str, list[Posting]], dict[int, str]]:
         for file_name in files:
             file_path = os.path.join(root, file_name)
             if file_name.endswith('.json'):
+                # try:
                 with open(file_path, 'r') as file:
-                    id_num += 1 # Increments the id_num for unique docIDs
-                    
                     data = json.loads(file.read())
+                    soup = BeautifulSoup(data['content'], 'html.parser')
+                    id_num += 1 # Increments the id_num for unique docIDs
                     url = data['url']
                     
                     url_table[id_num] = url  # Keep record of docID and its URL
 
-                    tokens_list = tokenize(data['content']) # Obtain the tokens/terms from the current doc
+                    tokens_list = tokenize(soup.get_text()) # Obtain the tokens/terms from the current doc
                     
                     # Add each token to dictionary plus the positions
                     # Iterate over a set of tokens because we don't append the same Posting if it appears
@@ -88,6 +90,7 @@ def build_index() -> tuple[dict[str, list[Posting]], dict[int, str]]:
                         index_table[token].append(post) # Append the Posting class specific to this term and document
                         #print(f'Added {token} <-- {post}')
                     print(f'finished indexing document {id_num}')
+    
     return (index_table, url_table)
 
 if __name__ == '__main__':
