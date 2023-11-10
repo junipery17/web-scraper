@@ -26,7 +26,7 @@ def tokenize(str_to_tokenize : str):
 
     return tokens_list
 
-def dump_to_disk(index_table: dict[str, list[Posting]]):
+def dump_index_to_disk(index_table: dict[str, list[Posting]]):
     '''
     Dump information in the index table holding terms associated to a list of Postings for that term
     by writing into a file.
@@ -35,7 +35,16 @@ def dump_to_disk(index_table: dict[str, list[Posting]]):
         for key, value in index_table.items():
             file.write(f'{repr({key: value})}\n')
     # read_indexes()
-            
+
+def dump_url_to_disk(url_table: dict[int, str]):
+    '''
+    Dump information in the url table holding unique documentID integers associated to URLs/documents.
+    '''
+    with open('urls.txt', 'a', newline='') as file:
+        for key, value in url_table.items():
+            file.write(f'{repr({key: value})}\n')
+    # read_indexes()
+
 def read_indexes():
     with open('indexes.txt', 'r') as file:        
         for line in file.readlines():
@@ -83,4 +92,5 @@ def build_index() -> tuple[dict[str, list[Posting]], dict[int, str]]:
 
 if __name__ == '__main__':
     index_table, url_table = build_index()
-    dump_to_disk(index_table)
+    dump_index_to_disk(index_table)
+    dump_url_to_disk(url_table)
