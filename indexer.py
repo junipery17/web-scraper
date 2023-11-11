@@ -3,6 +3,8 @@ import json
 from collections import defaultdict
 from posting import Posting
 from bs4 import BeautifulSoup
+import gc
+from nltk.stem import PorterStemmer
 
 def tokenize(str_to_tokenize : str):
     """
@@ -18,23 +20,24 @@ def tokenize(str_to_tokenize : str):
         if char.isascii() and char.isalnum():  # Currently only gets alphanumeric words (no contractions)
             token_sequence += char.lower() 
         else:
-            if token_sequence:  # Accepts single word tokens (add if sequence is not empty)
-                tokens_list.append(token_sequence)
+            if len(token_sequence) > 1:  # Accepts single word tokens (add if sequence is not empty)
+                tokens_list.append(PorterStemmer.stem(token_sequence))
             token_sequence = ''
 
-    if token_sequence:
-        tokens_list.append(token_sequence)
+    if len(token_sequence) > 1:
+        tokens_list.append(PorterStemmer.stem(token_sequence))
 
     return tokens_list
 
-def dump_index_to_disk(index_table: dict[str, list[Posting]]):
+def dump_index_to_disk(index_table: dict[str, list[Posting]], file_name):
     '''
     Dump information in the index table holding terms associated to a list of Postings for that term
     by writing into a file.
     '''
-    with open('indexes.txt', 'w', newline='') as file:
-        for key, value in index_table.items():
-            file.write(f'{repr({key: value})}\n')
+    sorted_table = sorted(index_table.items())
+    with open(file_name, 'w', newline='') as file:
+        for entry in sorted_table:
+            file.write(f'{repr({entry[0]: entry[1]})}\n')
     # read_indexes()
 
 def dump_url_to_disk(url_table: dict[int, str]):
@@ -53,16 +56,17 @@ def read_indexes():
                 post_list = eval(repr(postings))  # Gets actual postings list
                 print(token, [eval(repr(post)) for post in post_list])  # Prints actual Posting object
 
-def merge_files(file1, file2):
-    with open(file1, 'r') as f1, open(file2, 'r') as f2, open('merge.txt', 'a') as file:
+def merge_files(file1, file2, file3):
+    with open(file1, 'r') as f1, open(file2, 'r') as f2, open(file3, 'w') as file:
         posting1 = f1.readline()
         posting2 = f2.readline()
         
         while posting1 and posting2:  # keeps going until one is empty
             key1 = list(eval(posting1).keys())[0]
             key2 = list(eval(posting2).keys())[0]
-            value1 = list(eval(posting1).values())
-            value2 = list(eval(posting2).values())
+            value1 = list(eval(posting1).values())[0]
+            value2 = list(eval(posting2).values())[0]
+
             if key1 == key2:
                 posting1 = f1.readline()
                 posting2 = f2.readline()
@@ -70,10 +74,10 @@ def merge_files(file1, file2):
                 file.write(f'{repr({key1: joined_post})}\n')
             elif key1 < key2:
                 posting1 = f1.readline()
+                file.write(f'{repr({key1: value1})}\n')
             else:
                 posting2 = f2.readline()
-            print('added it')
-    print('ended')
+                file.write(f'{repr({key2: value2})}\n')
 
 def build_index() -> tuple[dict[str, list[Posting]], dict[int, str]]:
     '''
@@ -86,8 +90,9 @@ def build_index() -> tuple[dict[str, list[Posting]], dict[int, str]]:
     index_table = defaultdict(list)
     url_table = defaultdict(str)  # Bookkeeping docID with corresponding URL
     id_num = 0  # docID to track
+    file_num = 0
     
-    for root, dirs, files in os.walk('ANALYST/'):
+    for root, _, files in os.walk('DEV/'):
         for file_name in files:
             file_path = os.path.join(root, file_name)
             if file_name.endswith('.json'):
@@ -112,11 +117,35 @@ def build_index() -> tuple[dict[str, list[Posting]], dict[int, str]]:
                         index_table[token].append(post) # Append the Posting class specific to this term and document
                         #print(f'Added {token} <-- {post}')
                     print(f'finished indexing document {id_num}')
+                    if id_num % 18000 == 0:
+                        dump_index_to_disk(index_table, f'index/index{file_num}.txt')
+                        index_table = None
+                        gc.collect()
+                        index_table = defaultdict(list)
+                        file_num += 1
     
     return (index_table, url_table)
 
 if __name__ == '__main__':
-    #index_table, url_table = build_index()
-    #dump_index_to_disk(index_table)
-    #dump_url_to_disk(url_table)
-    merge_files('indexes1.txt', 'indexes2.txt')
+    index_table, url_table = build_index()
+    dump_index_to_disk(index_table, 'index/indexf.txt')
+    dump_url_to_disk(url_table)
+    
+    file_path1 = None
+    file_path2 = None
+    file_num = 0
+    
+    for root, _, files in os.walk('index/'):
+        for file_name in files:
+            file_path2 = os.path.join(root, file_name)
+            if not file_path2.endswith('txt'):
+                continue
+            if file_path2 == f'index/merge{file_num - 1}.txt':
+                continue
+            if file_path1 == None:
+                file_path1 = file_path2
+                continue
+            print(file_path1, file_path2, f'index/merge{file_num}.txt')
+            merge_files(file_path1, file_path2, f'index/merge{file_num}.txt')
+            file_path1 = f'index/merge{file_num}.txt'
+            file_num += 1
