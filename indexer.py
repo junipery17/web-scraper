@@ -21,11 +21,11 @@ def tokenize(str_to_tokenize : str):
             token_sequence += char.lower() 
         else:
             if len(token_sequence) > 1:  # Accepts single word tokens (add if sequence is not empty)
-                tokens_list.append(PorterStemmer.stem(token_sequence))
+                tokens_list.append(PorterStemmer().stem(token_sequence))
             token_sequence = ''
 
     if len(token_sequence) > 1:
-        tokens_list.append(PorterStemmer.stem(token_sequence))
+        tokens_list.append(PorterStemmer().stem(token_sequence))
 
     return tokens_list
 
