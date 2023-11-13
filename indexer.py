@@ -2,6 +2,7 @@ import os
 import sys
 import json
 import pickle
+import gc
 from bs4 import BeautifulSoup
 from collections import defaultdict
 
@@ -55,10 +56,11 @@ def get_html_data(file_path):
 
 def dump_index(indexes, path):
     with open(path, 'wb') as file:
-        for i in indexes:
+        for i in sorted(indexes.items()):
             print(f'dumping {i[0]}')
             pickle.dump({'token': i[0], 'postings': i[1]}, file)
     indexes.clear()
+    gc.collect()
     
 def merge_index():
     files_list = get_file_list('index/', 'p')
@@ -66,8 +68,7 @@ def merge_index():
     file_path_prev = None
     
     for file_path in files_list:
-        if file_path == f'index/merge{file_num - 1}.p':
-            continue
+        print(file_path_prev, file_path, f'index/merge{file_num}.p')
         if file_path_prev == None:
             file_path_prev = file_path
             continue
@@ -86,7 +87,7 @@ def merge_files(file1, file2, file3):
                 key2 = posting2['token']
                 post1 = posting1['postings']
                 post2 = posting2['postings']
-
+                
                 if key1 == key2:
                     posting1 = pickle.load(f1)
                     posting2 = pickle.load(f2)
@@ -120,14 +121,16 @@ def build_index(file_dir):
             index_table[t].append((id_num, c, positions[t]))
         print(id_num)
         
-        tokens.clear()
-        positions.clear()
+        # tokens.clear()
+        # positions.clear()
+        # gc.collect()
 
         if id_num % divider == 0:
-            dump_index(sorted(index_table.items()), f'index/index{file_num}.p')
+            dump_index(index_table, f'index/index{file_num}.p')
             file_num += 1
+            
     files_list.clear()
-    dump_index(sorted(index_table.items()), f'index/index{file_num}.p')
+    dump_index(index_table, f'index/index{file_num}.p')
 
 if __name__ == '__main__':
     file_dir = sys.argv[1]
