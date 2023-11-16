@@ -107,6 +107,11 @@ def merge_files(file1, file2, file3):
             print('merging file complete')
 
 def build_index(file_dir):
+    try:
+        os.mkdir("index")
+    except (FileExistsError):
+        pass
+    
     files_list = get_file_list(file_dir, 'json')
     divider = round(len(files_list) / 10)
     
