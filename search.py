@@ -1,20 +1,24 @@
 import pickle
 
-def search(query):
-    queries = query.lower().split()
+def search(query: str) -> None:
+    '''
+    Given a query string, search for documents that have all the words in the query string.
+    The search uses a boolean search of the words in the query string.
+    '''
+    queries = set(query.lower().split())
     found = []
     print(queries)
     
-    with open('index/merge9.p', 'rb') as file:
-        for q in queries:
-            try:
+    with open('index/merge8.p', 'rb') as file:
+        try:
+            while len(queries) > 0:
                 entry = pickle.load(file)
-                while entry['token'] != q:
-                    entry = pickle.load(file)
-            except EOFError:
-                pass  # Reached end without finding token
-            if entry['token'] == q:
-                found.append(entry)
+                if entry["token"] in queries:
+                    found.append(entry)
+                    queries.remove(entry["token"])
+        except EOFError:
+            pass  # Reached end without finding token
+
     
     print([i[0] for i in found[0]['postings']])
         
