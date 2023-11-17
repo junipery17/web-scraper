@@ -22,24 +22,18 @@ def tokenize(str_to_tokenize : str) -> tuple[dict, dict]:
     # Keeps track of WHERE the token appears in the string (indexes/position)
     # (token : [1st appearance, ...])
     token_position = defaultdict(list)
-    token_sequence = ''
 
-    # Position count increments by 1 after each token is found; associates indexes/positions to tokens
-    position_count = 0
-
-    for char in str_to_tokenize: 
-        if char.isascii() and char.isalnum():  # Currently only gets alphanumeric words (no contractions)
-            token_sequence += char.lower() 
-        else:
-            if len(token_sequence) > 1:  # Add token only if sequence longer than one letter
-                token_frequency[token_sequence] += 1
-                token_position[token_sequence].append(position_count)
-            position_count += 1
-            token_sequence = ''
-
-    if len(token_sequence) > 1:
-        token_frequency[token_sequence] += 1
-        token_position[token_sequence].append(position_count)
+    tokens = [s.lower() for s in str_to_tokenize.split(' ')]
+    for i, t in enumerate(tokens):
+        if t.isascii():
+            token = t
+            if t.count('.') > 1 and t.count('.') <= 6:
+                if '..' in token:
+                    continue  # Skip since we don't want it as token
+                token = t.replace('.', '')
+            if token.isalnum() and len(token) <= 28:
+                token_frequency[token] += 1
+                token_position[token].append(i)
 
     return token_frequency, token_position
 
