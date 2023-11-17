@@ -31,7 +31,7 @@ def tokenize(str_to_tokenize : str) -> tuple[dict, dict]:
         if char.isascii() and char.isalnum():  # Currently only gets alphanumeric words (no contractions)
             token_sequence += char.lower() 
         else:
-            if len(token_sequence) > 1:  # Accepts single word tokens (add if sequence is not empty)
+            if len(token_sequence) > 1:  # Add token only if sequence longer than one letter
                 token_frequency[token_sequence] += 1
                 token_position[token_sequence].append(position_count)
             position_count += 1
@@ -69,7 +69,6 @@ def get_html_data(file_path: str) -> tuple[dict, dict, str]:
     2. Dictionary holding tokens and list of indexes/positions where it is found. (token : [1st appearance, ...])
     3. URL that the content came from
     '''
-
     with open(file_path, 'r') as file:
         data = json.loads(file.read())
         url = data['url']
@@ -81,14 +80,11 @@ def dump_index(indexes, path) -> None:
     '''
     Dumps the indexes stored in a dictionary in memory onto a file with the inputted path.
     Indexes are sorted before dumped for quicker merging later.
-    Each index is dumped one-by-one using pickling.
     The dictionary is cleared and garbage collection is emptied to free up memory space after all
     indexes are dumped.
     '''
     with open(path, 'wb') as file:
-        for i in sorted(indexes.items()):
-            print(f'dumping {i[0]}')
-            pickle.dump({'token': i[0], 'postings': i[1]}, file)
+        pickle.dump(dict(sorted(indexes.items())), file)  # Dumps partial index with dictionary {token : postings}
     indexes.clear()
     gc.collect()
     
@@ -99,60 +95,61 @@ def merge_index() -> None:
     Each following merge will combine the created merge file with the next index file.
     '''
     files_list = get_file_list('index/', 'p')
-    file_num = 0
-    file_path_prev = None
+    index_table = {}
+    divider = 10000
+    # Load partial index as an iterator
+    partial_index_list = [load_partial_index(f) for f in files_list]
+    tokens_list = [next(t) for t in partial_index_list]
+    postings_list = [next(p) for p in partial_index_list]
     
-    for file_path in files_list:
-        print(file_path_prev, file_path, f'index/merge{file_num}.p')
-        if file_path_prev == None:
-            file_path_prev = file_path
-            continue
-        merge_files(file_path_prev, file_path, f'index/merge{file_num}.p')
-        file_path_prev = f'index/merge{file_num}.p'
-        file_num += 1
-    
-def merge_files(input_file1 : str, input_file2 : str, output_file : str) -> None:
-    '''
-    Binary merging of two pickle? files to combine partial indexes.
-    Tokens (expected to be in sorted order) of both files are unpickled/loaded one-by-one.
-    One token from both files are compared to each other to decide which gets dumped first in the merge
-    to maintain sorted order.
-    '''
-    with open(input_file1, 'rb') as f1, open(input_file2, 'rb') as f2, open(output_file, 'wb') as f3:
-        try:
-            # Unpickle/load both input files holding PARTIAL INDEXES
-            # pickle.load() loads index one-by-one (was pickled one-by-one)
-            p_indexes1 = pickle.load(f1)
-            p_indexes2 = pickle.load(f2)
-            
-            while p_indexes1 and p_indexes2:
-            # keeps going until one index file is empty
-            # they are sorted beforehand; can dump the rest of the other file is a file is empty
-
-                # Extract the tokens to compare and their associated postings
-                token1 = p_indexes1['token']
-                post1 = p_indexes1['postings']
-
-                token2 = p_indexes2['token']
-                post2 = p_indexes2['postings']
-                
-                if token1 == token2:
-                    p_indexes1 = pickle.load(f1)
-                    p_indexes2 = pickle.load(f2)
-                    joined_post = sorted(post1 + post2)
-                    pickle.dump({'token': token1, 'postings': joined_post}, f3)
-                    joined_post.clear()
-                    print(f'merged {token1}')
-                elif token1 < token2:
-                    p_indexes1 = pickle.load(f1)
-                    pickle.dump({'token': token1, 'postings': post1}, f3)
-                    print(f'dumped {token1}')
+    while partial_index_list:
+        matching = []
+        min_token = min(tokens_list)  # Get the smallest token
+        for i, t in enumerate(tokens_list):
+            if t == min_token:
+                matching.append(i)
+        
+        if matching:
+            postings_merged = []
+            for i in matching:
+                postings_merged.extend(postings_list[i])
+            postings_merged.sort()
+            index_table.update({min_token : postings_merged})
+            for i in sorted(matching, reverse=True):  # Check descending so higher index is deleted first
+                iter_data = is_iter_done(partial_index_list[i])
+                if iter_data == None:
+                    del partial_index_list[i]
+                    del tokens_list[i]
+                    del postings_list[i]
+                    print(f'partial index {i} done')
                 else:
-                    p_indexes2 = pickle.load(f2)
-                    pickle.dump({'token': token2, 'postings': post2}, f3)
-                    print(f'dumped {token2}')
-        except EOFError:
-            print('merging file complete')
+                    tokens_list[i] = iter_data[0]
+                    postings_list[i] = iter_data[1]
+        if len(index_table) % divider == 0:
+            dump_merged_index(index_table)
+    dump_merged_index(index_table)
+                
+def dump_merged_index(index_table):
+    with open('index.p', 'ab') as file:
+        pickle.dump(index_table, file)
+    index_table.clear()
+    gc.collect()
+
+def is_iter_done(partial_index):
+    try:
+        token_iter = next(partial_index)
+        postings_iter = next(partial_index)
+        return (token_iter, postings_iter)
+    except StopIteration:
+        return None
+
+def load_partial_index(file_path):
+    print(f'loaded {file_path}')
+    with open(file_path, 'rb') as file:
+        index_table = pickle.load(file)
+        for t, p in index_table.items():
+            yield t
+            yield p
 
 def build_index(file_dir : str) -> None:
     '''
@@ -166,7 +163,7 @@ def build_index(file_dir : str) -> None:
         os.mkdir("index")
     except (FileExistsError):
         pass
-    
+      
     # Determine when to periodically dump index
     files_list = get_file_list(file_dir, 'json')
     divider = round(len(files_list) / 10)
@@ -195,15 +192,15 @@ def build_index(file_dir : str) -> None:
 
         # Dump indexes into a file periodically (previously determined beforehand)
         if id_num % divider == 0:
-            dump_index(index_table, f'index/index{file_num}.p')
+            dump_index(index_table, f'index/partial{file_num}.p')
             file_num += 1
     
-    # Clear the list from memory?
+    # Clear the list from memory
     files_list.clear()
     # Dump the rest of the indexes
-    dump_index(index_table, f'index/index{file_num}.p')
+    dump_index(index_table, f'index/partial{file_num}.p')
 
 if __name__ == '__main__':
-    file_dir = sys.argv[1]
+    file_dir = sys.argv[1].rstrip('/')  # Specify directory that contains json files
     build_index(file_dir + '/')
     merge_index()
