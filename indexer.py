@@ -88,6 +88,12 @@ def dump_index(indexes, path) -> None:
     indexes.clear()
     gc.collect()
     
+def dump_url(urls):
+    with open('url.p', 'wb') as file:
+        pickle.dump(urls, file)
+    urls.clear()
+    gc.collect()
+    
 def merge_index() -> None:
     '''
     Collect all the partial index pickle files in the "index" directory to merge together.
@@ -96,7 +102,7 @@ def merge_index() -> None:
     '''
     files_list = get_file_list('index/', 'p')
     index_table = {}
-    divider = 10000
+    divider = 200000
     # Load partial index as an iterator
     partial_index_list = [load_partial_index(f) for f in files_list]
     tokens_list = [next(t) for t in partial_index_list]
@@ -131,7 +137,9 @@ def merge_index() -> None:
                 
 def dump_merged_index(index_table):
     with open('index.p', 'ab') as file:
-        pickle.dump(index_table, file)
+        for i, p in index_table.items():
+            print(f'dumped {i}')
+            pickle.dump((i, p), file)
     index_table.clear()
     gc.collect()
 
@@ -174,6 +182,7 @@ def build_index(file_dir : str) -> None:
     # (token : list of Postings)
     # Postings = (unique DocID that it occurs in, frequency of token, list of positions in document)
     index_table = defaultdict(list)
+    url_table = []  # Uses index as docID (starting from 0)
     file_num = 0
     
     # Get tokens, their positions, and what URL they came from 
@@ -181,9 +190,10 @@ def build_index(file_dir : str) -> None:
     # Postings are a tuple of the unique DocID, positions
     for file_path in files_list:
         tokens_freq, positions, url = get_html_data(file_path)
-        id_num += 1
+        url_table.append(url)
         for tkn, freq in tokens_freq.items():
             index_table[tkn].append((id_num, freq, positions[tkn]))
+        id_num += 1
         print(id_num)
         
         # tokens.clear()
@@ -199,6 +209,7 @@ def build_index(file_dir : str) -> None:
     files_list.clear()
     # Dump the rest of the indexes
     dump_index(index_table, f'index/partial{file_num}.p')
+    dump_url(url_table)
 
 if __name__ == '__main__':
     file_dir = sys.argv[1].rstrip('/')  # Specify directory that contains json files
