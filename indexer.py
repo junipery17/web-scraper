@@ -6,7 +6,7 @@ import gc
 from bs4 import BeautifulSoup
 from collections import defaultdict
 
-def tokenize(str_to_tokenize : str) -> tuple[dict, dict]:
+def tokenize(soup) -> tuple[dict, dict]:
     """
     Reads in a string and returns a tuple of two dictionaries.
     1st dictionary holds tokens and its appearance frequency. (token : frequency)
@@ -22,8 +22,9 @@ def tokenize(str_to_tokenize : str) -> tuple[dict, dict]:
     # Keeps track of WHERE the token appears in the string (indexes/position)
     # (token : [1st appearance, ...])
     token_position = defaultdict(list)
-
-    tokens = [s.lower() for s in str_to_tokenize.split(' ')]
+    
+    text = soup.get_text(separator=' ', strip=True).split()
+    tokens = [s.lower() for s in text]
     for i, t in enumerate(tokens):
         if t.isascii():
             token = t
@@ -36,6 +37,37 @@ def tokenize(str_to_tokenize : str) -> tuple[dict, dict]:
                 token_position[token].append(i)
 
     return token_frequency, token_position
+
+def get_position_data(soup):
+    title_position = []
+    bold_position = []
+    header_position = []
+    
+    position = 0
+    html = soup.prettify().split('\n')
+    for index, line in enumerate(html):
+        line = line.strip()
+        if not (line.startswith('<') and line.endswith('>')) and line:
+            pre = ''.join(i for i in html[index - 1] if i.isalnum())
+            post = ''.join(i for i in html[index + 1] if i.isalnum())
+            terms = line.split()
+            if pre == 'title':
+                position = 0
+                for i in terms:
+                    title_position.append(position)
+                    position += 1
+            elif pre == 'strong' or post == 'strong':
+                for i in terms:
+                    bold_position.append(position)
+                    position += 1
+            elif pre in ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] or post in ['h1', 'h2', 'h3', 'h4', 'h5', 'h6']:
+                for i in terms:
+                    header_position.append((position, i))
+                    position += 1
+            else:
+                for i in terms:
+                    position += 1
+    return title_position, bold_position, header_position
 
 def get_file_list(file_dir : str, extension : str) -> list[str]:
     '''
@@ -67,8 +99,7 @@ def get_html_data(file_path: str) -> tuple[dict, dict, str]:
         data = json.loads(file.read())
         url = data['url']
         soup = BeautifulSoup(data['content'], 'html.parser')
-        tokens, positions = tokenize(soup.get_text())
-        return tokens, positions, url
+        return soup, url
 
 def dump_index(indexes, path) -> None:
     '''
@@ -168,7 +199,7 @@ def build_index(file_dir : str) -> None:
       
     # Determine when to periodically dump index
     files_list = get_file_list(file_dir, 'json')
-    divider = round(len(files_list) / 10)
+    divider = round(len(files_list) / 20)
     
     # Uniquely ID the files to map in the index table
     id_num = 0
@@ -176,23 +207,33 @@ def build_index(file_dir : str) -> None:
     # (token : list of Postings)
     # Postings = (unique DocID that it occurs in, frequency of token, list of positions in document)
     index_table = defaultdict(list)
+    
+    # Bookkeeping tables
     url_table = []  # Uses index as docID (starting from 0)
+    title_table = [] 
+    header_table = []
+    bold_table = []    
     file_num = 0
     
     # Get tokens, their positions, and what URL they came from 
     # to create a "Posting" for the inverted index of that term
     # Postings are a tuple of the unique DocID, positions
+    # @ current doc id
     for file_path in files_list:
-        tokens_freq, positions, url = get_html_data(file_path)
+        soup, url = get_html_data(file_path)
+        
+        token_frequency, token_position = tokenize(soup)
+        title_position, bold_position, header_position = get_position_data(soup)
+        
         url_table.append(url)
-        for tkn, freq in tokens_freq.items():
-            index_table[tkn].append((id_num, freq, positions[tkn]))
+        title_table.append(title_position)
+        bold_table.append(bold_position)
+        header_table.append(header_position)
+        
+        for tkn, freq in token_frequency.items():
+            index_table[tkn].append((id_num, freq, token_position[tkn]))
         id_num += 1
         print(id_num)
-        
-        # tokens.clear()
-        # positions.clear()
-        # gc.collect()
 
         # Dump indexes into a file periodically (previously determined beforehand)
         if id_num % divider == 0:
