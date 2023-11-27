@@ -3,33 +3,37 @@ import pickle
 def search(query):
     queries = query.lower().split()
     found = []
-    # print(queries)
+    url_table = []
+    position_table = {}
+    query_position = []
     
     with open('url.p', 'rb') as file:
         url_table = pickle.load(file)
-        for q in queries:
-            with open('index.p', 'rb') as file:
-                try:
-                    entry = pickle.load(file)  # Each line is in tuple (token, postings)
-                    while entry[0] != q:
-                        entry = pickle.load(file)
-                except EOFError:
-                    pass  # Reached end without finding token
-                if entry[0] == q:
-                    found.append(entry)
+
+    with open('position.p', 'rb') as file:
+        position_table = pickle.load(file)
+    
+    for i in queries:
+        query_position.append(position_table[i])
+    
+    with open('index.txt', 'r') as file:
+        for i in query_position:
+            file.seek(i)
+            found.append(eval(file.readline()))
+
     search_result = []
     if len(found) >= len(queries):
         prev = None
         current = None
         while found:  # For each query entry
-            current = found.pop(0)[1]
+            current = found.pop(0)['posting']
             if prev == None:
                 prev = current
                 continue
             prev = intersect(prev, current)  # Find intersection of postings  
         search_result = prev
     else:
-        search_result = found[0][1]  # Gets first element (only one) and get its posting
+        search_result = found[0]['posting']  # Gets first element (only one) and get its posting
     # Sort by frequency then docID
     print(get_url_result(url_table, [i for i in sorted(search_result, key=lambda i : (-i[1], i[0]))]))
     
