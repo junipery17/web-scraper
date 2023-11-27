@@ -113,10 +113,19 @@ def dump_index(indexes, path) -> None:
     indexes.clear()
     gc.collect()
     
-def dump_url(urls):
+def dump_bookkeeping_data(urls, titles, bolds, headers):
     with open('url.p', 'wb') as file:
         pickle.dump(urls, file)
+    with open('title.p', 'wb') as file:
+        pickle.dump(titles, file)
+    with open('bold.p', 'wb') as file:
+        pickle.dump(bolds, file)
+    with open('header.p', 'wb') as file:
+        pickle.dump(headers, file)
     urls.clear()
+    titles.clear()
+    bolds.clear()
+    headers.clear()
     gc.collect()
     
 def merge_index() -> None:
@@ -244,7 +253,7 @@ def build_index(file_dir : str) -> None:
     files_list.clear()
     # Dump the rest of the indexes
     dump_index(index_table, f'index/partial{file_num}.p')
-    dump_url(url_table)
+    dump_bookkeeping_data(url_table, title_table, bold_table, header_table)
 
 if __name__ == '__main__':
     file_dir = sys.argv[1].rstrip('/')  # Specify directory that contains json files
