@@ -39,44 +39,58 @@ def tokenize(soup) -> tuple[dict, dict]:
     return token_frequency, token_position
 
 def get_position_data(soup):
+    """
+    Reads in a BeautifulSoup object then returns its positional data.
+
+    :param soup: BeautifulSoup to extract html content.
+    :return: 3-tuple containing title position, bold position, header position.
+    """
     title_position = []
-    bold_position = []
+    bold_position = []  # Holds the <strong> element representing the bold font
     header_position = []
     
     position = 0
-    html = soup.prettify().split('\n')
-    for index, line in enumerate(html):
+    html = soup.prettify().split('\n')  # Retrieve raw html text containing html tags
+    for index, line in enumerate(html):  # Each line is either an opening/closing tag or text content
         line = line.strip()
+        
+        # If current line is not a tag, retrieve either its opening tag or closing tag to determine position data
         if not (line.startswith('<') and line.endswith('>')) and line:
-            pre = ''.join(i for i in html[index - 1] if i.isalnum())
-            post = ''.join(i for i in html[index + 1] if i.isalnum())
+            pre = ''.join(i for i in html[index - 1] if i.isalnum())  # Gets opening tag
+            post = ''.join(i for i in html[index + 1] if i.isalnum())  # Gets closing tag
             terms = line.split()
-            if pre == 'title':
-                position = 0
+            if pre == 'title':  # Title tag doesn't nest other tags (only contains text), so both pre and post must be title
+                position = 0  # Set title as position 0, ignoring other html tags that comes prior
                 for i in terms:
                     title_position.append(position)
                     position += 1
-            elif pre == 'strong' or post == 'strong':
+            elif pre == 'strong' or post == 'strong':  # Check if either opening or closing tag is strong tag
                 for i in terms:
                     bold_position.append(position)
                     position += 1
-            elif pre in ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] or post in ['h1', 'h2', 'h3', 'h4', 'h5', 'h6']:
+            elif pre in ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] or post in ['h1', 'h2', 'h3', 'h4', 'h5', 'h6']:  # Check if either opening or closing tag is part of header tags [1-6]
                 for i in terms:
                     header_position.append((position, i))
                     position += 1
-            else:
+            else:  # Update position for any remaining tags
                 for i in terms:
                     position += 1
     return title_position, bold_position, header_position
 
 def get_file_list(file_dir : str, extension : str) -> list[str]:
-    '''
-    Returns a list of files matching with the inputted extension from the provided directory.
-    Extension of .p are pickle files (primarily used for partial indexing and merging)
-    '''
+    """
+    Reads in a file or directory path and its specified extension then returns a list of all valid file path.
+
+    :param file_dir: String containing root folder path.
+    :param extension: String containing file extension.
+    :return: List containing all valid file path in the root directory.
+    """
+    
+    # THIS PART IS HARD CODED, .p EXTENSION INDICATE PICKLE FILES
     if extension == 'p':
         return [file_dir + f for f in os.listdir(file_dir) if f.endswith(extension)]
     
+    # Reads in all files within double directories such as DEV/
     dir_list = [file_dir + f + '/' for f in os.listdir(file_dir) if os.path.isdir(file_dir + f)]
     
     files_list = []
@@ -86,34 +100,40 @@ def get_file_list(file_dir : str, extension : str) -> list[str]:
     return files_list
   
 def get_html_data(file_path: str) -> tuple[dict, dict, str]:
-    '''
-    Given a file path (expected to be in json format), parse the HTML content using BeautifulSoup
-    and tokenize the content, keeping track of the appearance frequency and positions of each token.
+    """
+    Given a path to a json file, parse its HTML content and return a BeautifulSoup object and its url.
 
-    Returns:
-    1. Dictionary holding tokens and its appearance frequency. (token : frequency)
-    2. Dictionary holding tokens and list of indexes/positions where it is found. (token : [1st appearance, ...])
-    3. URL that the content came from
-    '''
+    :param file_path: String that represents a single file path that leads to one json file.
+    :return: Tuple containing BeautifulSoup parsed object and url String.
+    """
     with open(file_path, 'r') as file:
         data = json.loads(file.read())
-        url = data['url']
+        url = data['url']  # Retrieve url key
         soup = BeautifulSoup(data['content'], 'html.parser')
         return soup, url
 
 def dump_index(indexes, path) -> None:
-    '''
-    Dumps the indexes stored in a dictionary in memory onto a file with the inputted path.
-    Indexes are sorted before dumped for quicker merging later.
-    The dictionary is cleared and garbage collection is emptied to free up memory space after all
-    indexes are dumped.
-    '''
+    """
+    Reads in a file path and dumps the partial indexes using pickle.
+
+    :param indexes: Dictionary containing partial indexes.
+    :param path: String containing file path to write to.
+    """
     with open(path, 'wb') as file:
-        pickle.dump(dict(sorted(indexes.items())), file)  # Dumps partial index with dictionary {token : postings}
+        pickle.dump(dict(sorted(indexes.items())), file)  # Dumps the sorted (alphabetically) partial index in the format {token : postings}
+    # Free up memory once partial indexes is dumped to disk
     indexes.clear()
     gc.collect()
     
 def dump_bookkeeping_data(urls, titles, bolds, headers):
+    """
+    Reads in many bookkeeping data structures and dump them to disk.
+
+    :param urls: List containing url corresponding to docIDs.
+    :param titles: List containing title position corresponding to docIDs.
+    :param bolds: List containing bold position corresponding to docIDs.
+    :param headers: List containing header position corresponding to docIDs.
+    """
     with open('url.p', 'wb') as file:
         pickle.dump(urls, file)
     with open('title.p', 'wb') as file:
@@ -122,6 +142,7 @@ def dump_bookkeeping_data(urls, titles, bolds, headers):
         pickle.dump(bolds, file)
     with open('header.p', 'wb') as file:
         pickle.dump(headers, file)
+    # Free up memory once all additional data structures are dumped to disk
     urls.clear()
     titles.clear()
     bolds.clear()
@@ -129,36 +150,39 @@ def dump_bookkeeping_data(urls, titles, bolds, headers):
     gc.collect()
     
 def merge_index() -> None:
-    '''
-    Collect all the partial index pickle files in the "index" directory to merge together.
-    Merges 2 index files to create a merge file.
-    Each following merge will combine the created merge file with the next index file.
-    '''
-    files_list = get_file_list('index/', 'p')
-    index_table = {}
-    divider = 200000
+    """
+    Creates a single file containing all indexes from all partial indexes in the index folder.
+    """
+    files_list = get_file_list('index/', 'p')  # Retrieve all partial index pickle files
+    index_table = {}  # We use this table to build the partial, sorted index table
+    divider = 200000  # This is the token count limit: once it reaches this number, dump the currently retrieved indexes stored in memory
+    
     # Load partial index as an iterator
     partial_index_list = [load_partial_index(f) for f in files_list]
-    tokens_list = [next(t) for t in partial_index_list]
-    postings_list = [next(p) for p in partial_index_list]
-    position_table = {}
+    tokens_list = [next(t) for t in partial_index_list]  # This contains the read buffer for every token
+    postings_list = [next(p) for p in partial_index_list]  # This contains the read buffer for every corresponding postings
+    position_table = {}  # We use this table to keep track of position of every token location in the pickle file
     
-    while partial_index_list:
+    while partial_index_list:  # Keep running until every partial index file is depleted (no more elements)
         matching = []
-        min_token = min(tokens_list)  # Get the smallest token
+        min_token = min(tokens_list)  # Get the minimum token (as the base token to compare others to)
+        
+        # Check if any other partial indexes contain the same token
         for i, t in enumerate(tokens_list):
             if t == min_token:
-                matching.append(i)
+                matching.append(i)  # Add to matching if true
         
+        # Dump combined postings list to disk for min_token (current token)
         if matching:
             postings_merged = []
             for i in matching:
-                postings_merged.extend(postings_list[i])
-            postings_merged.sort()
-            index_table.update({min_token : postings_merged})
+                postings_merged.extend(postings_list[i])  # Extend postings list of all matching tokens
+            postings_merged.sort()  # Sort postings by docIDs
+            index_table.update({min_token : postings_merged})  # Update the index table since all postings is combined for min_token
             for i in sorted(matching, reverse=True):  # Check descending so higher index is deleted first
-                iter_data = is_iter_done(partial_index_list[i])
-                if iter_data == None:
+                iter_data = is_iter_done(partial_index_list[i])  # Check each read buffer and if partial index file is done reading
+                # Remove partial index from list if read buffer is empty
+                if iter_data == None:  
                     del partial_index_list[i]
                     del tokens_list[i]
                     del postings_list[i]
@@ -166,50 +190,74 @@ def merge_index() -> None:
                 else:
                     tokens_list[i] = iter_data[0]
                     postings_list[i] = iter_data[1]
+        # Dump partial index table if token limit reaches 200000
         if len(index_table) % divider == 0:
             dump_merged_index(index_table, position_table)
-    dump_merged_index(index_table, position_table)
-    dump_index_data(position_table)
+    dump_merged_index(index_table, position_table)  # Dump partial index table again since index table isn't empty
+    dump_index_data(position_table)  # Dump position data to a pickle file
                 
 def dump_merged_index(index_table, position_table):
+    """
+    Reads and dumps the partial indexes and updates the position table.
+
+    :param index_table: Dictionary containing partial indexes.
+    :param position_table: Dictionary containing positional data.
+    """
     with open('index.p', 'ab') as file:
         for i, p in index_table.items():
             print(f'dumped {i}')
-            position_table[i] = file.tell()  # Stores position with its token
+            position_table[i] = file.tell()  # Stores position of the token that is dumped
             pickle.dump({'token' : i, 'posting': p}, file)
+    # Free up memory once partial indexes is dumped to disk
     index_table.clear()
     gc.collect()
     
 def dump_index_data(position_table):
+    """
+    Reads and dumps the positional data of every token.
+
+    :param position_table: Dictionary containing positional data.
+    """
     with open('position.p', 'wb') as file:
         pickle.dump(position_table, file)
+    # Free up memory once positional data is dumped to disk
     position_table.clear()
     gc.collect()
 
 def is_iter_done(partial_index):
+    """
+    Gets the read buffer and returns its next element if it exists.
+
+    :param partial_index: Generator object of partial index.
+    """
     try:
         token_iter = next(partial_index)
         postings_iter = next(partial_index)
         return (token_iter, postings_iter)
     except StopIteration:
-        return None
+        return None  # HARD CODED TO GET CHECKED IN OUTER FUNCTION
 
 def load_partial_index(file_path):
+    """
+    Reads in a partial index file path and returns a generator object.
+
+    :param file_path: String that contains partial index.
+    """
     print(f'loaded {file_path}')
     with open(file_path, 'rb') as file:
         index_table = pickle.load(file)
         for t, p in index_table.items():
-            yield t
-            yield p
+            # This way, we can get a read buffer instead of reading the whole partial index (saves a lot of memory)
+            yield t  # Returns token generator
+            yield p  # Returns postings generator
 
 def build_index(file_dir : str) -> None:
-    '''
-    Creates an index table of all terms found in crawled documents/files.
-    Each term is associated with a list of Postings that tracks holds information of the term in a document.
-    Indexes are occasionally dumped onto the disk to make space in memory to continue indexing. (Partial indexes)
-    Merges all partial indexes in the end.
-    '''
-    # Create an "index" directory to hold all the files the indexes will be dumped and merged into
+    """
+    Reads in a root directory that contains html files to build our indexes.
+
+    :param file_dir: String that contains root directory.
+    """
+    # Create the index directory to hold all the files the indexes will be dumped and merged into
     try:
         os.mkdir("index")
     except (FileExistsError):
@@ -217,7 +265,7 @@ def build_index(file_dir : str) -> None:
       
     # Determine when to periodically dump index
     files_list = get_file_list(file_dir, 'json')
-    divider = round(len(files_list) / 20)
+    divider = round(len(files_list) / 20)  # Divider is currently hard coded, change accordingly
     
     # Uniquely ID the files to map in the index table
     id_num = 0
@@ -226,7 +274,7 @@ def build_index(file_dir : str) -> None:
     # Postings = (unique DocID that it occurs in, frequency of token, list of positions in document)
     index_table = defaultdict(list)
     
-    # Bookkeeping tables
+    # Bookkeeping tables for additional useful data
     url_table = []  # Uses index as docID (starting from 0)
     title_table = [] 
     header_table = []
