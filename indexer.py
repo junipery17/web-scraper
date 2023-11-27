@@ -142,7 +142,6 @@ def merge_index() -> None:
     tokens_list = [next(t) for t in partial_index_list]
     postings_list = [next(p) for p in partial_index_list]
     position_table = {}
-    position = 0
     
     while partial_index_list:
         matching = []
@@ -168,21 +167,18 @@ def merge_index() -> None:
                     tokens_list[i] = iter_data[0]
                     postings_list[i] = iter_data[1]
         if len(index_table) % divider == 0:
-            position = dump_merged_index(index_table, position_table, position)
-    dump_merged_index(index_table, position_table, position)
+            dump_merged_index(index_table, position_table)
+    dump_merged_index(index_table, position_table)
     dump_index_data(position_table)
                 
-def dump_merged_index(index_table, position_table, position):
-    with open('index.txt', 'a') as file:
+def dump_merged_index(index_table, position_table):
+    with open('index.p', 'ab') as file:
         for i, p in index_table.items():
             print(f'dumped {i}')
-            line = repr({'token' : i, 'posting': p}) + '\n'
-            file.write(line)
-            position_table[i] = position  # Stores position with its token
-            position += len(line.encode('utf-8'))  # Update position
+            position_table[i] = file.tell()  # Stores position with its token
+            pickle.dump({'token' : i, 'posting': p}, file)
     index_table.clear()
     gc.collect()
-    return position
     
 def dump_index_data(position_table):
     with open('position.p', 'wb') as file:
@@ -269,6 +265,7 @@ def build_index(file_dir : str) -> None:
     dump_bookkeeping_data(url_table, title_table, bold_table, header_table)
 
 if __name__ == '__main__':
-    # file_dir = sys.argv[1].rstrip('/')  # Specify directory that contains json files
-    # build_index(file_dir + '/')
+    # Build index and merge index can be done individually as long as there are partial indexes ready for merging
+    file_dir = sys.argv[1].rstrip('/')  # Specify directory that contains json files
+    build_index(file_dir + '/')
     merge_index()
