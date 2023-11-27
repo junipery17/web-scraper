@@ -141,6 +141,8 @@ def merge_index() -> None:
     partial_index_list = [load_partial_index(f) for f in files_list]
     tokens_list = [next(t) for t in partial_index_list]
     postings_list = [next(p) for p in partial_index_list]
+    position_table = {}
+    position = 0
     
     while partial_index_list:
         matching = []
@@ -166,15 +168,26 @@ def merge_index() -> None:
                     tokens_list[i] = iter_data[0]
                     postings_list[i] = iter_data[1]
         if len(index_table) % divider == 0:
-            dump_merged_index(index_table)
-    dump_merged_index(index_table)
+            position = dump_merged_index(index_table, position_table, position)
+    dump_merged_index(index_table, position_table, position)
+    dump_index_data(position_table)
                 
-def dump_merged_index(index_table):
-    with open('index.p', 'ab') as file:
+def dump_merged_index(index_table, position_table, position):
+    with open('index.txt', 'a') as file:
         for i, p in index_table.items():
             print(f'dumped {i}')
-            pickle.dump((i, p), file)
+            line = repr({'token' : i, 'posting': p}) + '\n'
+            file.write(line)
+            position_table[i] = position  # Stores position with its token
+            position += len(line.encode('utf-8'))  # Update position
     index_table.clear()
+    gc.collect()
+    return position
+    
+def dump_index_data(position_table):
+    with open('position.p', 'wb') as file:
+        pickle.dump(position_table, file)
+    position_table.clear()
     gc.collect()
 
 def is_iter_done(partial_index):
@@ -256,6 +269,6 @@ def build_index(file_dir : str) -> None:
     dump_bookkeeping_data(url_table, title_table, bold_table, header_table)
 
 if __name__ == '__main__':
-    file_dir = sys.argv[1].rstrip('/')  # Specify directory that contains json files
-    build_index(file_dir + '/')
+    # file_dir = sys.argv[1].rstrip('/')  # Specify directory that contains json files
+    # build_index(file_dir + '/')
     merge_index()
