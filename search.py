@@ -21,7 +21,6 @@ def search(query):
         for i in query_position:
             file.seek(i)
             found.append(eval(file.readline()))
-
     search_result = []
     if len(found) >= len(queries):
         prev = None
@@ -72,7 +71,13 @@ def proximity(p1, p2):
     return None
 
 def get_url_result(url_table, doc_id_list):
-    return "".join(f'{i + 1}. {url_table[doc_id_list[i][0]]}\n' for i in range(5)).rstrip('\n')
+    text = ''
+    i = 10
+    if len(doc_id_list) < 10:
+        i = len(doc_id_list)
+    for d in range(i):
+        text += f'{d + 1}. {url_table[doc_id_list[d][0]]}\n'
+    return text.rstrip('\n')
         
 if __name__ == '__main__':
     query = input('Enter search query: ')
