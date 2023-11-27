@@ -1,4 +1,5 @@
 import pickle
+import time
 
 def search(query):
     queries = query.lower().split()
@@ -76,5 +77,8 @@ def get_url_result(url_table, doc_id_list):
 if __name__ == '__main__':
     query = input('Enter search query: ')
     while query:
+        start_time = time.time()
         search(query)
+        print(time.time() - start_time)
         query = input('Enter search query: ')
+        
