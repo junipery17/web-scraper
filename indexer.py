@@ -24,59 +24,64 @@ def tokenize(soup) -> tuple[dict, dict]:
     # (token : [1st appearance, ...])
     token_position = defaultdict(list)
     
-    text = soup.get_text(separator=' ', strip=True).split()
-    tokens = [s.lower() for s in text]
-    for i, t in enumerate(tokens):
-        if t.isascii():
-            token = t
-            if t.count('.') > 1 and t.count('.') <= 6:
-                if '..' in token:
-                    continue  # Skip since we don't want it as token
-                token = t.replace('.', '')
-            if token.isalnum() and len(token) <= 28:
-                token_frequency[token] += 1
-                token_position[token].append(i)
-
-    return token_frequency, token_position
-
-def get_position_data(soup):
-    """
-    Reads in a BeautifulSoup object then returns its positional data.
-
-    :param soup: BeautifulSoup to extract html content.
-    :return: 3-tuple containing title position, bold position, header position.
-    """
+    # Keeps track of important tag positions
     title_position = []
     bold_position = []  # Holds the <strong> element representing the bold font
     header_position = []
     
+    bi_gram = []
+    token = ''
     position = 0
-    html = soup.prettify().split('\n')  # Retrieve raw html text containing html tags
-    for index, line in enumerate(html):  # Each line is either an opening/closing tag or text content
+    prev = 0
+    
+    # Remove style and script tags because they clutter text
+    for tags in soup(['style', 'script']):
+        tags.decompose()
+    
+    html = soup.prettify().split('\n')
+    
+    for index, line in enumerate(html):
         line = line.strip()
         
-        # If current line is not a tag, retrieve either its opening tag or closing tag to determine position data
+        # If current line is not a tag, retrieve token data
         if not (line.startswith('<') and line.endswith('>')) and line:
+            
+            line += ' '  # Add extra trailing whitespace so final token gets added
             pre = ''.join(i for i in html[index - 1] if i.isalnum())  # Gets opening tag
             post = ''.join(i for i in html[index + 1] if i.isalnum())  # Gets closing tag
-            terms = line.split()
-            if pre == 'title':  # Title tag doesn't nest other tags (only contains text), so both pre and post must be title
-                position = 0  # Set title as position 0, ignoring other html tags that comes prior
-                for i in terms:
-                    title_position.append(position)
+            
+            for char in line:
+                if char.isascii() and (char.isalnum() or char in {'.', ',', "'"}):
+                    if char not in {'.', ',', "'"}:
+                        token += char.lower()
+                elif token:  # Tokens separated by non-ascii and non alphanumeric chars
+                    if len(token) < 46:  # Don't include token if longer than 45 characters
+                        # PART 1: This part updates the token text, token frequency, token position
+                        token_frequency[token] += 1
+                        token_position[token].append(position)
+                        
+                        # PART 2: This part updates title, header, bold positions
+                        if pre == 'title':
+                            title_position.append(position)
+                        elif 'strong' in pre or 'strong' in post:
+                            bold_position.append(position)
+                        elif any(t in pre or t in post for t in {'h1', 'h2', 'h3', 'h4', 'h5', 'h6'}):
+                            header_position.append(position)
+                        
+                        # PART 3: Update gram-token
+                        bi_gram.append(token)
+                        
+                    if len(bi_gram) == 2:
+                        if abs(prev - position) == 1:  # Add bi-gram token only if position is next to each other
+                            bi_gram_token = f'{bi_gram[0]} {bi_gram[1]}'
+                            token_frequency[bi_gram_token] += 1
+                            token_position[bi_gram_token].extend([prev, position])
+                        bi_gram.pop(0)
+                            
+                    prev = position  # Keep track of current token position
                     position += 1
-            elif pre == 'strong' or post == 'strong':  # Check if either opening or closing tag is strong tag
-                for i in terms:
-                    bold_position.append(position)
-                    position += 1
-            elif pre in ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] or post in ['h1', 'h2', 'h3', 'h4', 'h5', 'h6']:  # Check if either opening or closing tag is part of header tags [1-6]
-                for i in terms:
-                    header_position.append((position, i))
-                    position += 1
-            else:  # Update position for any remaining tags
-                for i in terms:
-                    position += 1
-    return title_position, bold_position, header_position
+                    token = ''
+    return {'tk_freq': token_frequency, 'tk_pos': token_position, 'ti_pos': title_position, 'bo_pos': bold_position, 'he_pos': header_position}
 
 def get_file_list(file_dir : str, extension : str) -> list[str]:
     """
@@ -294,10 +299,19 @@ def build_index(file_dir : str) -> int:
     # Postings are a tuple of the unique DocID, positions
     # @ current doc id
     for file_path in files_list:
+        # Dump indexes into a file periodically (previously determined beforehand)
+        if id_num % divider == 0:
+            dump_index(index_table, f'index/partial{file_num}.p')
+            file_num += 1
+            
         soup, url = get_html_data(file_path)
         
-        token_frequency, token_position = tokenize(soup)
-        title_position, bold_position, header_position = get_position_data(soup)
+        token_data = tokenize(soup)
+        token_frequency = token_data['tk_freq']
+        token_position = token_data['tk_pos']
+        title_position = token_data['ti_pos']
+        bold_position = token_data['bo_pos']
+        header_position = token_data['he_pos']
         
         url_table.append(url)
         title_table.append(title_position)
@@ -305,16 +319,11 @@ def build_index(file_dir : str) -> int:
         header_table.append(header_position)
         
         for tkn, tf in token_frequency.items():
-            # Format of posting is --> (doc_id, tf-weight, token_position)
+            # Format of posting is --> (doc_id, tf-weight)
             tf_wt = 1 + math.log10(tf)
             index_table[tkn].append((id_num, tf_wt))
         id_num += 1
         print(id_num)
-
-        # Dump indexes into a file periodically (previously determined beforehand)
-        if id_num % divider == 0:
-            dump_index(index_table, f'index/partial{file_num}.p')
-            file_num += 1
     
     # Clear the list from memory
     files_list.clear()
