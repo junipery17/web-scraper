@@ -306,7 +306,8 @@ def build_index(file_dir : str) -> int:
         
         for tkn, tf in token_frequency.items():
             # Format of posting is --> (doc_id, tf-weight, token_position)
-            index_table[tkn].append((id_num, tf))
+            tf_wt = 1 + math.log10(tf)
+            index_table[tkn].append((id_num, tf_wt))
         id_num += 1
         print(id_num)
 
@@ -320,7 +321,7 @@ def build_index(file_dir : str) -> int:
     # Dump the rest of the indexes
     dump_index(index_table, f'index/partial{file_num}.p')
     dump_bookkeeping_data(url_table, title_table, bold_table, header_table)
-    return file_num
+    return id_num
 
 if __name__ == '__main__':
     # Build index and merge index can be done individually as long as there are partial indexes ready for merging
