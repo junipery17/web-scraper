@@ -33,6 +33,8 @@ def tokenize(soup) -> tuple[dict, dict]:
     token = ''
     position = 0
     prev = 0
+    common_words = {'a', 'i', 'o', 'u', 'of', 'to', 'in', 'it', 'is', 'be', 'as', 'at', 'so', 'we',
+                    'he', 'by', 'or', 'on',' do', 'if', 'me', 'my', 'up', 'an',' go', 'no', 'us', 'am'}
     
     # Remove style and script tags because they clutter text
     for tags in soup(['style', 'script']):
@@ -55,7 +57,7 @@ def tokenize(soup) -> tuple[dict, dict]:
                     if char not in {'.', ',', "'"}:
                         token += char.lower()
                 elif token:  # Tokens separated by non-ascii and non alphanumeric chars
-                    if len(token) < 46:  # Don't include token if longer than 45 characters
+                    if (len(token) > 2 or token in common_words or token.isdigit()) and len(token) < 17:  # Don't include token if longer than 16 characters
                         # PART 1: This part updates the token text, token frequency, token position
                         token_frequency[token] += 1
                         token_position[token].append(position)
@@ -94,7 +96,7 @@ def get_file_list(file_dir : str, extension : str) -> list[str]:
     
     # THIS PART IS HARD CODED, .p EXTENSION INDICATE PICKLE FILES
     if extension == 'p':
-        return [file_dir + f for f in os.listdir(file_dir) if f.endswith(extension)]
+        return [f for f in os.listdir(file_dir) if f.endswith(extension)]
     
     # Reads in all files within double directories such as DEV/
     dir_list = [file_dir + f + '/' for f in os.listdir(file_dir) if os.path.isdir(file_dir + f)]
@@ -140,13 +142,13 @@ def dump_bookkeeping_data(urls, titles, bolds, headers):
     :param bolds: List containing bold position corresponding to docIDs.
     :param headers: List containing header position corresponding to docIDs.
     """
-    with open('url.p', 'wb') as file:
+    with open('index/url.p', 'wb') as file:
         pickle.dump(urls, file)
-    with open('title.p', 'wb') as file:
+    with open('index/title.p', 'wb') as file:
         pickle.dump(titles, file)
-    with open('bold.p', 'wb') as file:
+    with open('index/bold.p', 'wb') as file:
         pickle.dump(bolds, file)
-    with open('header.p', 'wb') as file:
+    with open('index/header.p', 'wb') as file:
         pickle.dump(headers, file)
     # Free up memory once all additional data structures are dumped to disk
     urls.clear()
@@ -159,7 +161,7 @@ def merge_index(total_document_count) -> None:
     """
     Creates a single file containing all indexes from all partial indexes in the index folder.
     """
-    files_list = get_file_list('index/', 'p')  # Retrieve all partial index pickle files
+    files_list = get_file_list('.', 'p')  # Retrieve all partial index pickle files
     index_table = {}  # We use this table to build the partial, sorted index table
     divider = 200000  # This is the token count limit: once it reaches this number, dump the currently retrieved indexes stored in memory
     
@@ -192,7 +194,9 @@ def merge_index(total_document_count) -> None:
                     del partial_index_list[i]
                     del tokens_list[i]
                     del postings_list[i]
-                    print(f'partial index {i} done')
+                    os.remove(files_list[i])
+                    print(f'deleted {files_list[i]}')
+                    del files_list[i]
                 else:
                     tokens_list[i] = iter_data[0]
                     postings_list[i] = iter_data[1]
@@ -209,9 +213,9 @@ def dump_merged_index(index_table, position_table, total_document_count):
     :param index_table: Dictionary containing partial indexes.
     :param position_table: Dictionary containing positional data.
     """
-    with open('index.p', 'ab') as file:
+    with open('index/index.p', 'ab') as file:
         for i, p in index_table.items():
-            print(f'dumped {i}')
+            # print(f'dumped {i}')
             for index, post in enumerate(p):
                 tf_weight = post[1]  # Gets the tf-weight
                 idf_weight = math.log10(total_document_count / len(p))  # len of p gets total number of documents associated with token
@@ -229,7 +233,7 @@ def dump_index_data(position_table):
 
     :param position_table: Dictionary containing positional data.
     """
-    with open('position.p', 'wb') as file:
+    with open('index/position.p', 'wb') as file:
         pickle.dump(position_table, file)
     # Free up memory once positional data is dumped to disk
     position_table.clear()
@@ -298,12 +302,7 @@ def build_index(file_dir : str) -> int:
     # to create a "Posting" for the inverted index of that term
     # Postings are a tuple of the unique DocID, positions
     # @ current doc id
-    for file_path in files_list:
-        # Dump indexes into a file periodically (previously determined beforehand)
-        if id_num % divider == 0:
-            dump_index(index_table, f'index/partial{file_num}.p')
-            file_num += 1
-            
+    for file_path in files_list:    
         soup, url = get_html_data(file_path)
         
         token_data = tokenize(soup)
@@ -324,11 +323,16 @@ def build_index(file_dir : str) -> int:
             index_table[tkn].append((id_num, tf_wt))
         id_num += 1
         print(id_num)
+        
+        # Dump indexes into a file periodically (previously determined beforehand)
+        if id_num % divider == 0:
+            dump_index(index_table, f'partial{file_num}.p')
+            file_num += 1
     
     # Clear the list from memory
     files_list.clear()
     # Dump the rest of the indexes
-    dump_index(index_table, f'index/partial{file_num}.p')
+    dump_index(index_table, f'partial{file_num}.p')
     dump_bookkeeping_data(url_table, title_table, bold_table, header_table)
     return id_num
 
