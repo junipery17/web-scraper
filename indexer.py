@@ -3,6 +3,7 @@ import sys
 import json
 import pickle
 import gc
+import math
 from bs4 import BeautifulSoup
 from collections import defaultdict
 
@@ -149,7 +150,7 @@ def dump_bookkeeping_data(urls, titles, bolds, headers):
     headers.clear()
     gc.collect()
     
-def merge_index() -> None:
+def merge_index(total_document_count) -> None:
     """
     Creates a single file containing all indexes from all partial indexes in the index folder.
     """
@@ -159,8 +160,8 @@ def merge_index() -> None:
     
     # Load partial index as an iterator
     partial_index_list = [load_partial_index(f) for f in files_list]
-    tokens_list = [next(t) for t in partial_index_list]  # This contains the read buffer for every token
-    postings_list = [next(p) for p in partial_index_list]  # This contains the read buffer for every corresponding postings
+    tokens_list = [next(g) for g in partial_index_list]  # This contains the read buffer for every token
+    postings_list = [next(g) for g in partial_index_list]  # This contains the read buffer for every corresponding postings
     position_table = {}  # We use this table to keep track of position of every token location in the pickle file
     
     while partial_index_list:  # Keep running until every partial index file is depleted (no more elements)
@@ -192,11 +193,11 @@ def merge_index() -> None:
                     postings_list[i] = iter_data[1]
         # Dump partial index table if token limit reaches 200000
         if len(index_table) % divider == 0:
-            dump_merged_index(index_table, position_table)
-    dump_merged_index(index_table, position_table)  # Dump partial index table again since index table isn't empty
+            dump_merged_index(index_table, position_table, total_document_count)
+    dump_merged_index(index_table, position_table, total_document_count)  # Dump partial index table again since index table isn't empty
     dump_index_data(position_table)  # Dump position data to a pickle file
                 
-def dump_merged_index(index_table, position_table):
+def dump_merged_index(index_table, position_table, total_document_count):
     """
     Reads and dumps the partial indexes and updates the position table.
 
@@ -206,6 +207,11 @@ def dump_merged_index(index_table, position_table):
     with open('index.p', 'ab') as file:
         for i, p in index_table.items():
             print(f'dumped {i}')
+            for index, post in enumerate(p):
+                tf_weight = post[1]  # Gets the tf-weight
+                idf_weight = math.log10(total_document_count / len(p))  # len of p gets total number of documents associated with token
+                tfidf = tf_weight * idf_weight
+                p[index] = (post[0], tfidf)  # Update tuple with tf-idf
             position_table[i] = file.tell()  # Stores position of the token that is dumped
             pickle.dump({'token' : i, 'posting': p}, file)
     # Free up memory once partial indexes is dumped to disk
@@ -251,11 +257,13 @@ def load_partial_index(file_path):
             yield t  # Returns token generator
             yield p  # Returns postings generator
 
-def build_index(file_dir : str) -> None:
+def build_index(file_dir : str) -> int:
     """
     Reads in a root directory that contains html files to build our indexes.
 
     :param file_dir: String that contains root directory.
+    
+    :return: int number of documents in Corpus
     """
     # Create the index directory to hold all the files the indexes will be dumped and merged into
     try:
@@ -296,8 +304,9 @@ def build_index(file_dir : str) -> None:
         bold_table.append(bold_position)
         header_table.append(header_position)
         
-        for tkn, freq in token_frequency.items():
-            index_table[tkn].append((id_num, freq, token_position[tkn]))
+        for tkn, tf in token_frequency.items():
+            # Format of posting is --> (doc_id, tf-weight, token_position)
+            index_table[tkn].append((id_num, tf))
         id_num += 1
         print(id_num)
 
@@ -311,9 +320,10 @@ def build_index(file_dir : str) -> None:
     # Dump the rest of the indexes
     dump_index(index_table, f'index/partial{file_num}.p')
     dump_bookkeeping_data(url_table, title_table, bold_table, header_table)
+    return file_num
 
 if __name__ == '__main__':
     # Build index and merge index can be done individually as long as there are partial indexes ready for merging
     file_dir = sys.argv[1].rstrip('/')  # Specify directory that contains json files
-    build_index(file_dir + '/')
-    merge_index()
+    total_document_count = build_index(file_dir + '/')
+    merge_index(total_document_count)
