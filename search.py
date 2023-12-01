@@ -34,25 +34,32 @@ def start():
     with open('index/position.p', 'rb') as file:
         position_table = pickle.load(file)
         
+    with open('index/bold.p', 'rb') as file:
+        bold_table = pickle.load(file)
+        
+    with open('index/header.p', 'rb') as file:
+        header_table = pickle.load(file)
+        
+    with open('index/title.p', 'rb') as file:
+        title_table = pickle.load(file)
+        
     query = input('Enter search query: ')
     while query:
         start_time = time.time()
-        search(query, url_table, position_table)
+        search(query, url_table, position_table, bold_table, header_table, title_table)
         print(f'Response Time: {time.time() - start_time:.10f}')
         query = input('Enter search query: ')
 
-def search(raw_queries, url_table, position_table):
-    # start_time = time.time()
+def search(raw_queries, url_table, position_table, bold, header, title):
+    start_time = time.time()
     uni_gram_tokens, bi_gram_tokens = tokenize(raw_queries)
-    # print(f'Tokenizing Time: {time.time() - start_time:.10f}')
+    print(f'Tokenizing Time: {time.time() - start_time:.10f}')
 
     found = {'bi': {}, 'uni': {}}
     uni_gram_position = []
     bi_gram_position = []
     
-    # print(uni_gram_tokens)
-    # print(bi_gram_tokens)
-    
+    start_time = time.time()
     for t in uni_gram_tokens[:]:
         if t in position_table:
             uni_gram_position.append(position_table[t])
@@ -64,70 +71,84 @@ def search(raw_queries, url_table, position_table):
             bi_gram_position.append(position_table[t])
         else:
             bi_gram_tokens.remove(t) 
+    print(f'Positioning Time: {time.time() - start_time:.10f}')
     
+    start_time = time.time()
     with open('index/index.p', 'rb') as file:
-        for i in uni_gram_position:
-            file.seek(i)
-            data = pickle.load(file)
-            found['uni'].update({data['token']: data['posting']})
         for i in bi_gram_position:
             file.seek(i)
             data = pickle.load(file)
             found['bi'].update({data['token']: data['posting']})
+        for i in uni_gram_position:
+            file.seek(i)
+            data = pickle.load(file)
+            found['uni'].update({data['token']: data['posting']})
+    print(f'Loading Data Time: {time.time() - start_time:.10f}')
     
+    start_time = time.time()
     scores = defaultdict(dict)
-    with open('index/bold.p', 'rb') as bolded:
-        with open('index/header.p', 'rb') as headers:
-            with open('index/title.p', 'rb') as titles:
-                bolded_data = pickle.load(bolded)
-                header_data = pickle.load(headers)
-                title_data = pickle.load(titles)
-                for q in bi_gram_tokens:
-                    for p in found['bi'][q]:  # For each posting list in query
-                        d = p[0]  # docID
-                        tfidf = p[1]  # tfidf
-                        pos = p[2]  # pos
-                        pos_set = set(pos)
-                        overlapped = pos_set.intersection(bolded_data[d - 1]).update(pos_set.intersection(header_data[d - 1])) #NEED TO TEST IF WORKS
-                        overlapped2 = pos_set.intersection(title_data[d - 1])
-                        if overlapped:
-                           tfidf *= 1.25
-                        elif overlapped2:
-                           tfidf *= 1.5
-                        if d in scores:
-                            scores[d]['score'] += tfidf
-                            scores[d]['pos'].append(pos)
-                        else:
-                            scores[d] = {'score': tfidf, 'pos': [pos], 'proximity': 1}
+    for q in bi_gram_tokens:
+        for p in found['bi'][q]:  # For each posting list in query
+            d = p[0]  # docID
+            tfidf = p[1]  # tfidf
+            pos = p[2]  # pos
+            
+            
+            pos_set = set(pos)
+            is_title = pos_set.intersection(set(title[d]))
+            is_header = pos_set.intersection(set(header[d]))
+            is_bold = pos_set.intersection(set(bold[d]))
+ 
+            if is_title:
+                tfidf *= 1.5
+            elif is_header:
+                tfidf *= 1.25
+            elif is_bold:
+                tfidf *= 1.1
+            
+                
+            if d in scores:
+                scores[d]['score'] += tfidf
+                scores[d]['pos'].append(pos)
+            else:
+                scores[d] = {'score': tfidf, 'pos': [pos], 'proximity': 2}
+    print('Checking strong content', time.time() - start_time)
+    start_time = time.time()
     
-    if len(scores) < 11:
+    for d in scores:
+        sequence_len = find_bi_sequences(scores[d]['pos'], scores[d]['proximity'])
+        scores[d]['proximity'] = sequence_len   
+    print('Check sequence', time.time() - start_time)  
+    
+    if len(scores) <= 10:
         for q in uni_gram_tokens:
             for p in found['uni'][q]:  # For each posting list in query
                 d = p[0]  # docID
                 tfidf = p[1]  # tfidf
                 pos = p[2]  # pos
+                
                 pos_set = set(pos)
-                overlapped = pos_set.intersection(bolded_data[d]).update(pos_set.intersection(header_data[d])) #NEED TO TEST IF WORKS
-                overlapped2 = pos_set.intersection(title_data[d])
-                if overlapped:
-                    tfidf *= 1.25
-                elif overlapped2:
+                is_title = pos_set.intersection(set(title[d]))
+                is_header = pos_set.intersection(set(header[d]))
+                is_bold = pos_set.intersection(set(bold[d]))
+    
+                if is_title:
                     tfidf *= 1.5
+                elif is_header:
+                    tfidf *= 1.25
+                elif is_bold:
+                    tfidf *= 1.1
+                
                 if d in scores:
                     scores[d]['score'] += tfidf
                     scores[d]['pos'].append(pos)
                 else:
-                    scores[d] = {'score': tfidf, 'pos': [pos], 'proximity': 1}
-    
-    for d in scores:
-        scores[d]['proximity'] = find_bi_sequences(scores[d]['pos'])
-        
+                    scores[d] = {'score': tfidf, 'pos': [pos], 'proximity': 0}
     
     scores = sorted(scores.items(), key=lambda i : (-i[1]['proximity'], -i[1]['score']))
-    # print(''.join(f'{i[0], i[1]}\n' for i in scores))
     print(get_url_result(url_table, scores))
 
-def find_bi_sequences(positions):
+def find_bi_sequences(positions, prev):
     sequences = []
     
     if len(positions) > 1:
@@ -145,32 +166,7 @@ def find_bi_sequences(positions):
                         sequences.append(seq)
                 else:
                     sequences.append([value - 1, value])
-        return len(max(sequences, key=lambda i : len(i)))
-    return 1
-    
-def find_uni_sequences(positions):
-    sequences = []
-    
-    if len(positions) > 1:
-        while len(positions) > 1:
-            pos = positions.pop(0)
-            for a in range(0, len(pos)):
-                i = pos[a]  # get first pos
-                if a + 1 < len(pos) - 1 and i + 1 == pos[a + 1]:
-                    i = pos[a + 1]
-                if type(i) is int:
-                    i = [i]
-                if i[-1] + 1 in positions[0]:
-                    if i in sequences:
-                        sequences.remove(i)
-                    else:
-                        seq = i + [i[-1] + 1]
-                        sequences.append(seq)
-                else:
-                    sequences.append(i)
-        # print(sequences)
-        return sequences
-    return 1
+    return len(max(sequences, key=lambda i : len(i))) if sequences else prev
 
 def get_url_result(url_table, scores):
     # doc_id_list contains 
