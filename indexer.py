@@ -6,6 +6,7 @@ import gc
 import math
 from bs4 import BeautifulSoup
 from collections import defaultdict
+from porter2stemmer import Porter2Stemmer
 
 def tokenize(soup) -> tuple[dict, dict]:
     """
@@ -21,21 +22,21 @@ def tokenize(soup) -> tuple[dict, dict]:
     token_frequency = defaultdict(int)
 
     # Keeps track of WHERE the token appears in the string (indexes/position)
-    # (token : [1st appearance, ...])
+    # (token : {1st appearance, ...})
     token_position = defaultdict(list)
     
     # Keeps track of important tag positions
-    title_position = []
-    bold_position = []  # Holds the <strong> element representing the bold font
-    header_position = []
+    title_position = set()
+    bold_position = set()  # Holds the <strong> element representing the bold font
+    header_position = set()
     
     bi_gram = []
     token = ''
     position = 0
     prev = 0
     common_words = {'a', 'i', 'o', 'u', 'of', 'to', 'in', 'it', 'is', 'be', 'as', 'at', 'so', 'we',
-                    'he', 'by', 'or', 'on',' do', 'if', 'me', 'my', 'up', 'an',' go', 'no', 'us', 'am'}
-    
+                    'he', 'by', 'or', 'on', 'do', 'if', 'me', 'my', 'up', 'an',' go', 'no', 'us', 'am'}
+    stemmer = Porter2Stemmer()
     # Remove style and script tags because they clutter text
     for tags in soup(['style', 'script']):
         tags.decompose()
@@ -57,28 +58,29 @@ def tokenize(soup) -> tuple[dict, dict]:
                     if char not in {'.', ',', "'"}:
                         token += char.lower()
                 elif token:  # Tokens separated by non-ascii and non alphanumeric chars
-                    if (len(token) > 2 or token in common_words or token.isdigit()) and len(token) < 17:  # Don't include token if longer than 16 characters
+                    if ((token in common_words) or len(token) > 2 or token.isdigit()) and len(token) < 27:  # Don't include token if longer than 26 characters
                         # PART 1: This part updates the token text, token frequency, token position
-                        token_frequency[token] += 1
-                        token_position[token].append(position)
+                        stemmed = stemmer.stem(token)
+                        token_frequency[stemmed] += 1
+                        token_position[stemmed].append(position)
                         
                         # PART 2: This part updates title, header, bold positions
                         if pre == 'title':
                             title_position.append(position)
                         elif 'strong' in pre or 'strong' in post:
                             bold_position.append(position)
-                        elif any(t in pre or t in post for t in {'h1', 'h2', 'h3', 'h4', 'h5', 'h6'}):
+                        elif any(t in pre or t in post for t in {'h1', 'h2', 'h3'}):
                             header_position.append(position)
                         
                         # PART 3: Update gram-token
-                        bi_gram.append(token)
+                        bi_gram.append(stemmed)
                         
                     if len(bi_gram) == 2:
                         if abs(prev - position) == 1:  # Add bi-gram token only if position is next to each other
                             bi_gram_token = f'{bi_gram[0]} {bi_gram[1]}'
                             token_frequency[bi_gram_token] += 1
                             token_position[bi_gram_token].extend([prev, position])
-                        bi_gram.pop(0)
+                            bi_gram.pop(0)
                             
                     prev = position  # Keep track of current token position
                     position += 1
@@ -215,12 +217,12 @@ def dump_merged_index(index_table, position_table, total_document_count):
     """
     with open('index/index.p', 'ab') as file:
         for i, p in index_table.items():
-            # print(f'dumped {i}')
+            print(f'dumped {i}')
             for index, post in enumerate(p):
                 tf_weight = post[1]  # Gets the tf-weight
                 idf_weight = math.log10(total_document_count / len(p))  # len of p gets total number of documents associated with token
                 tfidf = tf_weight * idf_weight
-                p[index] = (post[0], tfidf)  # Update tuple with tf-idf
+                p[index] = (post[0], tfidf, post[2])  # Update tuple with tf-idf
             position_table[i] = file.tell()  # Stores position of the token that is dumped
             pickle.dump({'token' : i, 'posting': p}, file)
     # Free up memory once partial indexes is dumped to disk
@@ -282,7 +284,7 @@ def build_index(file_dir : str) -> int:
       
     # Determine when to periodically dump index
     files_list = get_file_list(file_dir, 'json')
-    divider = round(len(files_list) / 20)  # Divider is currently hard coded, change accordingly
+    divider = round(len(files_list) / 10)  # Divider is currently hard coded, change accordingly
     
     # Uniquely ID the files to map in the index table
     id_num = 0
@@ -318,9 +320,9 @@ def build_index(file_dir : str) -> int:
         header_table.append(header_position)
         
         for tkn, tf in token_frequency.items():
-            # Format of posting is --> (doc_id, tf-weight)
+            # Format of posting is --> (doc_id, tf-weight, token_position)
             tf_wt = 1 + math.log10(tf)
-            index_table[tkn].append((id_num, tf_wt))
+            index_table[tkn].append((id_num, tf_wt, token_position[tkn]))
         id_num += 1
         print(id_num)
         
