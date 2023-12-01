@@ -1,20 +1,26 @@
 import pickle
 import time
 from collections import defaultdict
+from porter2stemmer import Porter2Stemmer
+
+common_words = {'a', 'i', 'o', 'u', 'of', 'to', 'in', 'it', 'is', 'be', 'as', 'at', 'so', 'we',
+                    'he', 'by', 'or', 'on', 'do', 'if', 'me', 'my', 'up', 'an',' go', 'no', 'us', 'am'}
 
 def tokenize(query_text):
     bi_gram = []
     token = ''
     uni_gram_tokens = []
     bi_gram_tokens = []
+    stemmer = Porter2Stemmer()
     for char in query_text + ' ':  # Add extra whitespace to get last token
         if char.isascii() and (char.isalnum() or char in {'.', ',', "'"}):
             if char not in {'.', ',', "'"}:
                 token += char.lower()
         elif token:  # Tokens separated by non-ascii and non alphanumeric chars
-            if len(token) > 2:
-                uni_gram_tokens.append(token)
-            bi_gram.append(token)
+            stemmed = stemmer.stem(token)
+            if len(token) > 2 or token in common_words:
+                uni_gram_tokens.append(stemmed)
+            bi_gram.append(stemmed)
             token = ''
         if len(bi_gram) == 2:
             bi_gram_tokens.append(f'{bi_gram[0]} {bi_gram[1]}')
@@ -44,8 +50,8 @@ def search(raw_queries, url_table, position_table):
     uni_gram_position = []
     bi_gram_position = []
     
-    print(uni_gram_tokens)
-    print(bi_gram_tokens)
+    # print(uni_gram_tokens)
+    # print(bi_gram_tokens)
     
     for t in uni_gram_tokens[:]:
         if t in position_table:
@@ -70,34 +76,99 @@ def search(raw_queries, url_table, position_table):
             found['bi'].update({data['token']: data['posting']})
     
     scores = defaultdict(dict)
-    for q in bi_gram_tokens:
-        for p in found['bi'][q]:  # For each posting list in query
-            d = p[0]  # docID
-            p = p[1]  # tfidf
-            if d in scores:
-                scores[d]['score'] += p
-                # scores[d]['count'] += 1
-            else:
-                scores[d] = {'score': p}
-                # scores[d].update({'length': 2})
-                # scores[d].update({'count': 1})
+    with open('index/bold.p', 'rb') as bolded:
+        with open('index/header.p', 'rb') as headers:
+            with open('index/title.p', 'rb') as titles:
+                #bolded_data = pickle.load(bolded)
+                #header_data = pickle.load(headers)
+                #title_data = pickle.load(titles)
+                for q in bi_gram_tokens:
+                    for p in found['bi'][q]:  # For each posting list in query
+                        d = p[0]  # docID
+                        tfidf = p[1]  # tfidf
+                        pos = p[2]  # pos
+                        #overlapped = pos.intersection(bolded_data) | pos.intersection(header_data) #NEED TO TEST IF WORKS
+                        #overlapped2 = pos.intersection(title_data)
+                        #if overlapped:
+                        #    tfidf *= 1.25
+                        #elif overlapped2:
+                        #    tfidf *= 1.5
+                        if d in scores:
+                            scores[d]['score'] += tfidf
+                            scores[d]['pos'].append(pos)
+                        else:
+                            scores[d] = {'score': tfidf, 'pos': [pos], 'proximity': 1}
     
-    if len(scores) < 10:
+    if len(scores) < 11:
         for q in uni_gram_tokens:
-            for p in found['uni'][q]:
-                d = p[0]
-                p = p[1]
+            for p in found['uni'][q]:  # For each posting list in query
+                d = p[0]  # docID
+                tfidf = p[1]  # tfidf
+                pos = p[2]  # pos
+                #overlapped = set(pos).intersection(bolded_data) | set(pos).intersection(header_data) #NEED TO TEST IF WORKS
+                #overlapped2 = set(pos).intersection(title_data)
+                #if overlapped:
+                #    tfidf *= 1.25
+                #elif overlapped2:
+                #    tfidf *= 1.5
                 if d in scores:
-                    scores[d]['score'] += p
-                    # scores[d]['count'] += 1
+                    scores[d]['score'] += tfidf
+                    scores[d]['pos'].append(pos)
                 else:
-                    scores[d] = {'score': p}
-                    # scores[d].update({'length': 1})
-                    # scores[d].update({'count': 1})
+                    scores[d] = {'score': tfidf, 'pos': [pos], 'proximity': 1}
     
-    scores = sorted(scores.items(), key=lambda i : -i[1]['score'])
+    for d in scores:
+        scores[d]['proximity'] = find_bi_sequences(scores[d]['pos'])
+        
+    
+    scores = sorted(scores.items(), key=lambda i : (-i[1]['proximity'], -i[1]['score']))
     # print(''.join(f'{i[0], i[1]}\n' for i in scores))
     print(get_url_result(url_table, scores))
+
+def find_bi_sequences(positions):
+    sequences = []
+    
+    if len(positions) > 1:
+        while len(positions) > 1:
+            pos = positions.pop(0)
+            for a in range(0, len(pos), 2):
+                value = pos[a + 1]  # value position 2
+                if value in positions[0] and value + 1 in positions[0]:
+                    seq = [value - 1, value, value + 1]
+                    for i in range(len(sequences)):
+                        if sequences[i][-1] == value:
+                            sequences[i].append(value + 1)
+                            break
+                    else:
+                        sequences.append(seq)
+                else:
+                    sequences.append([value - 1, value])
+        return len(max(sequences, key=lambda i : len(i)))
+    return 1
+    
+def find_uni_sequences(positions):
+    sequences = []
+    
+    if len(positions) > 1:
+        while len(positions) > 1:
+            pos = positions.pop(0)
+            for a in range(0, len(pos)):
+                i = pos[a]  # get first pos
+                if a + 1 < len(pos) - 1 and i + 1 == pos[a + 1]:
+                    i = pos[a + 1]
+                if type(i) is int:
+                    i = [i]
+                if i[-1] + 1 in positions[0]:
+                    if i in sequences:
+                        sequences.remove(i)
+                    else:
+                        seq = i + [i[-1] + 1]
+                        sequences.append(seq)
+                else:
+                    sequences.append(i)
+        # print(sequences)
+        return sequences
+    return 1
 
 def get_url_result(url_table, scores):
     # doc_id_list contains 
@@ -105,7 +176,7 @@ def get_url_result(url_table, scores):
     for a, i in enumerate(scores):
         if a > 9:
             break
-        text += f'{a + 1}. {url_table[i[0]]} --> {i[0]} with score: {i[1]["score"]}\n'  # Gets the doc id
+        text += f'{a + 1}. {url_table[i[0]]} --> {i[0]} with proximity: {i[1]["proximity"]}\n'  # Gets the doc id
     return text if text else 'No Result Found!'
         
 if __name__ == '__main__':
