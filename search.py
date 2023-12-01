@@ -107,8 +107,8 @@ def search(raw_queries, url_table, position_table):
                 tfidf = p[1]  # tfidf
                 pos = p[2]  # pos
                 pos_set = set(pos)
-                overlapped = pos_set.intersection(bolded_data[d - 1]).update(pos_set.intersection(header_data[d - 1])) #NEED TO TEST IF WORKS
-                overlapped2 = pos_set.intersection(title_data[d - 1])
+                overlapped = pos_set.intersection(bolded_data[d]).update(pos_set.intersection(header_data[d])) #NEED TO TEST IF WORKS
+                overlapped2 = pos_set.intersection(title_data[d])
                 if overlapped:
                     tfidf *= 1.25
                 elif overlapped2:
