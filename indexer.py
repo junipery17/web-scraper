@@ -66,11 +66,11 @@ def tokenize(soup) -> tuple[dict, dict]:
                         
                         # PART 2: This part updates title, header, bold positions
                         if pre == 'title':
-                            title_position.append(position)
+                            title_position.add(position)
                         elif 'strong' in pre or 'strong' in post:
-                            bold_position.append(position)
+                            bold_position.add(position)
                         elif any(t in pre or t in post for t in {'h1', 'h2', 'h3'}):
-                            header_position.append(position)
+                            header_position.add(position)
                         
                         # PART 3: Update gram-token
                         bi_gram.append(stemmed)
