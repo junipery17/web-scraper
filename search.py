@@ -79,20 +79,21 @@ def search(raw_queries, url_table, position_table):
     with open('index/bold.p', 'rb') as bolded:
         with open('index/header.p', 'rb') as headers:
             with open('index/title.p', 'rb') as titles:
-                #bolded_data = pickle.load(bolded)
-                #header_data = pickle.load(headers)
-                #title_data = pickle.load(titles)
+                bolded_data = pickle.load(bolded)
+                header_data = pickle.load(headers)
+                title_data = pickle.load(titles)
                 for q in bi_gram_tokens:
                     for p in found['bi'][q]:  # For each posting list in query
                         d = p[0]  # docID
                         tfidf = p[1]  # tfidf
                         pos = p[2]  # pos
-                        #overlapped = pos.intersection(bolded_data) | pos.intersection(header_data) #NEED TO TEST IF WORKS
-                        #overlapped2 = pos.intersection(title_data)
-                        #if overlapped:
-                        #    tfidf *= 1.25
-                        #elif overlapped2:
-                        #    tfidf *= 1.5
+                        pos_set = set(pos)
+                        overlapped = pos_set.intersection(bolded_data[d - 1]).update(pos_set.intersection(header_data[d - 1])) #NEED TO TEST IF WORKS
+                        overlapped2 = pos_set.intersection(title_data[d - 1])
+                        if overlapped:
+                           tfidf *= 1.25
+                        elif overlapped2:
+                           tfidf *= 1.5
                         if d in scores:
                             scores[d]['score'] += tfidf
                             scores[d]['pos'].append(pos)
@@ -105,12 +106,13 @@ def search(raw_queries, url_table, position_table):
                 d = p[0]  # docID
                 tfidf = p[1]  # tfidf
                 pos = p[2]  # pos
-                #overlapped = set(pos).intersection(bolded_data) | set(pos).intersection(header_data) #NEED TO TEST IF WORKS
-                #overlapped2 = set(pos).intersection(title_data)
-                #if overlapped:
-                #    tfidf *= 1.25
-                #elif overlapped2:
-                #    tfidf *= 1.5
+                pos_set = set(pos)
+                overlapped = pos_set.intersection(bolded_data[d - 1]).update(pos_set.intersection(header_data[d - 1])) #NEED TO TEST IF WORKS
+                overlapped2 = pos_set.intersection(title_data[d - 1])
+                if overlapped:
+                    tfidf *= 1.25
+                elif overlapped2:
+                    tfidf *= 1.5
                 if d in scores:
                     scores[d]['score'] += tfidf
                     scores[d]['pos'].append(pos)
