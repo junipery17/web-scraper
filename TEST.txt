@@ -1,0 +1,61 @@
+Queries
+1. "to be or not to be":
+
+PROBLEM: The query results kept returning web pages with the most occurrences such as 'to' and 'be' because they appeared more than once in the query.
+SOLUTION: We fixed this problem by ignoring duplicate tokens in the query.
+
+2. "Software development has been, is, and will likely remain fundamentally hard. Building quality systems involves an essential and irreducible complexity, which is why the entire history of software engineering can be characterized as one of rising levels of abstraction."
+
+PROBLEM: The query results took more than 300ms because of duplicate uni-grams in the query text. 
+SOLUTION: We solved this issue by loading the uni-gram tokens from index only after loading every bi-gram tokens. After loading the bi-grams, the code would compute uni-grams only if the resulting document list was less than 10 for bi-grams.
+
+3. "master of software engineering" 
+
+PROBLEM: The query results returned web pages sorted by the occurrence of the most common token "of".
+SOLUTION: We fixed this problem by adding bi-grams during tokenization for better phrase detection.
+
+4. "google api"
+
+5. "1 2 3 4 5 6 7 8 9 10"
+
+PROBLEM: The query results took more than 300ms because of the length of postings were too long for each single character queries. 
+SOLUTION: During tokenization, we detected and removed single character uni-gram queries while keeping bi-gram.
+
+6. "help with ics 33 Thornton"
+
+PROBLEM: Certain words were more prevalent with bi-grams such as "help with", while the bi-gram "33 Thornton" didn't exist as a key, resulting in web pages that only contained "help with."
+SOLUTION: We made our code to also find uni-gram results if documents found by bi-grams were under a threshold.
+
+7. "university of California"
+
+8. "how to do linear algebra" 
+
+9. "000000000000000000000000"
+
+PROBLEM: Query token that were long took more than 300ms.
+SOLUTION: We added a restriction of tokens to prevent unrealistic token terms from being stored.
+
+10. "cristina lopes"
+
+PROBLEM: The query results returned web pages with most occurrences over importance.
+SOLUTION: We made a scoring modifier if the query terms were title, header, or bold tags.
+
+11. "how to register for classes"
+
+12. "webreg enrollment information"
+
+13. "so be it"
+
+14. "don don't do does"
+
+15. "intro to programming"
+
+16. "how to do assignment 5 for ICS 32A?"
+
+17. "TA Contact"
+
+18. "readme.txt"
+
+19. "fall 2016"
+
+20. "010"
