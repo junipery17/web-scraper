@@ -4,6 +4,7 @@ import json
 import pickle
 import gc
 import math
+import time
 from bs4 import BeautifulSoup
 from collections import defaultdict
 from porter2stemmer import Porter2Stemmer
@@ -127,7 +128,7 @@ def get_html_data(file_path: str) -> tuple[dict, dict, str]:
     """
     with open(file_path, 'r') as file:
         data = json.loads(file.read())
-        url = data['url']  # Retrieve url key
+        url = data['url'].split('#')[0]  # Retrieve url key (defragmented)
         soup = BeautifulSoup(data['content'], 'html.parser')
         return soup, url
 
@@ -175,7 +176,7 @@ def merge_index(total_document_count) -> None:
     """
     files_list = get_file_list('.', 'p')  # Retrieve all partial index pickle files
     index_table = {}  # We use this table to build the partial, sorted index table
-    divider = 200000  # This is the token count limit: once it reaches this number, dump the currently retrieved indexes stored in memory
+    divider = 400000  # This is the token count limit: once it reaches this number, dump the currently retrieved indexes stored in memory
     
     # Load partial index as an iterator
     partial_index_list = [load_partial_index(f) for f in files_list]
@@ -309,6 +310,7 @@ def build_index(file_dir : str) -> int:
     header_table = []
     bold_table = []    
     file_num = 0
+    url_exists = set()  # Used for keeping track of repeated URLs
     
     # Get tokens, their positions, and what URL they came from 
     # to create a "Posting" for the inverted index of that term
@@ -316,6 +318,10 @@ def build_index(file_dir : str) -> int:
     # @ current doc id
     for file_path in files_list:    
         soup, url = get_html_data(file_path)
+        
+        if url in url_exists:
+            continue  # Skip this document because it exists
+        url_exists.add(url)
         
         token_data = tokenize(soup)
         token_frequency = token_data['tk_freq']
@@ -344,12 +350,15 @@ def build_index(file_dir : str) -> int:
     # Clear the list from memory
     files_list.clear()
     # Dump the rest of the indexes
+    url_exists.clear()
     dump_index(index_table, f'partial{file_num}.p')
     dump_bookkeeping_data(url_table, title_table, bold_table, header_table)
     return id_num
 
 if __name__ == '__main__':
+    start_time = time.time()
     # Build index and merge index can be done individually as long as there are partial indexes ready for merging
     file_dir = sys.argv[1].rstrip('/')  # Specify directory that contains json files
     total_document_count = build_index(file_dir + '/')
     merge_index(total_document_count)
+    print(f'{time.time() - start_time:.10f}')
