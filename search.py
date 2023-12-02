@@ -216,6 +216,9 @@ def find_bi_sequences(positions, prev):
     return len(max(sequences, key=lambda i : len(i))) if sequences else prev
 
 def get_url_result(url_table, scores):
+    '''
+    With the ordered scores dictionary, return the top 10 URLs that are relevant based on the accumulated scores.
+    '''
     # doc_id_list contains 
     text = ''
     for a, i in enumerate(scores):
