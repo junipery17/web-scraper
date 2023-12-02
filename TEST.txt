@@ -14,7 +14,10 @@ SOLUTION: We solved this issue by loading the uni-gram tokens from index only af
 PROBLEM: The query results returned web pages sorted by the occurrence of the most common token "of".
 SOLUTION: We fixed this problem by adding bi-grams during tokenization for better phrase detection.
 
-4. "google api"
+4. "I am going to be at my place on the couch by UCI"
+
+PROBLEM: The query has a lot of 1- or 2-character tokens/stems that are very common and have many Postings.
+SOLUTION: Adding bi-grams during tokenization to search through phrases much quicker.
 
 5. "1 2 3 4 5 6 7 8 9 10"
 
@@ -26,9 +29,15 @@ SOLUTION: During tokenization, we detected and removed single character uni-gram
 PROBLEM: Certain words were more prevalent with bi-grams such as "help with", while the bi-gram "33 Thornton" didn't exist as a key, resulting in web pages that only contained "help with."
 SOLUTION: We made our code to also find uni-gram results if documents found by bi-grams were under a threshold.
 
-7. "university of California"
+7. "ICS 33"
 
-8. "how to do linear algebra" 
+PROBLEM: "ICS" appears much more often than 33 does. Results would base the score on how often "ICS" appeared and not take into account "33" with it.
+SOLUTION: Implemented bi-grams to detect phrases and treat the proximity of 2 tokens (bi-gram) to be a token as well while scoring.
+
+8.  "ICS Classes for me at UCI"
+
+PROBLEM: Common tokens that are found in many documents in the dataset. A lot of Postings would be checked for each token.
+SOLUTION: Detected and considered bi-grams before uni-grams for scoring of documents to search for top documents more quickly.
 
 9. "000000000000000000000000"
 
