@@ -64,11 +64,13 @@ def start():
     query = input('Enter search query: ')
     while query:
         start_time = time.time()
-        search(query, url_table, position_table, bold_table, header_table, title_table)
+        scores = search(query, position_table, bold_table, header_table, title_table)
+        print(get_url_result(url_table, scores))
         print(f'Response Time: {time.time() - start_time:.10f}')
+        # print(f'The result-set count is: {len(scores)}')
         query = input('Enter search query: ')
 
-def search(raw_queries, url_table, position_table, bold, header, title) -> None:
+def search(raw_queries, position_table, bold, header, title) -> None:
     '''
     Using the user query and bookkeeping data structures, tokenize the query and
     search for relevant documents and display the top relevant-scoring documents. 
@@ -82,10 +84,8 @@ def search(raw_queries, url_table, position_table, bold, header, title) -> None:
     header : List of sets holding positions of header text; indexes correspond to URLs unique docIDs
     title : List of sets holding positions of title text; indexes correspond to URLs unique docIDs
     '''
-    start_time = time.time()
     # Get the single and bi-gram tokenization of the query
     uni_gram_tokens, bi_gram_tokens = tokenize(raw_queries)
-    print(f'Tokenizing Time: {time.time() - start_time:.10f}')
 
     # Dictionary categorizing 1-gram ("uni") and 2-gram ("bi") to another dictionary
     # The inner dictionary associates the tokens from the query to a list of Postings for each token
@@ -96,7 +96,6 @@ def search(raw_queries, url_table, position_table, bold, header, title) -> None:
     uni_gram_position = []
     bi_gram_position = []
 
-    start_time = time.time()
     for t in uni_gram_tokens[:]:
         if t in position_table:
             uni_gram_position.append(position_table[t])
@@ -108,9 +107,7 @@ def search(raw_queries, url_table, position_table, bold, header, title) -> None:
             bi_gram_position.append(position_table[t])
         else:
             bi_gram_tokens.remove(t) 
-    print(f'Positioning Time: {time.time() - start_time:.10f}')
     
-    start_time = time.time()
     # For each query token, seek to the its position in the indexed file to get its Postings data
     # Updates/extends the list of Postings if the token is already in the "found" dictionary
     with open('index/index.p', 'rb') as file:
@@ -118,11 +115,6 @@ def search(raw_queries, url_table, position_table, bold, header, title) -> None:
             file.seek(i)
             data = pickle.load(file)
             found['bi'].update({data['token']: data['posting']})
-        for i in uni_gram_position:
-            file.seek(i)
-            data = pickle.load(file)
-            found['uni'].update({data['token']: data['posting']})
-    print(f'Loading Data Time: {time.time() - start_time:.10f}')
     
     start_time = time.time()
     # Calculate the scores for each document and how relevant it is to the query.
@@ -144,9 +136,9 @@ def search(raw_queries, url_table, position_table, bold, header, title) -> None:
             
             # Find intersection of position sets to find if any query tokens were in important tags
             pos_set = set(pos)
-            is_title = pos_set.intersection(set(title[d]))
-            is_header = pos_set.intersection(set(header[d]))
-            is_bold = pos_set.intersection(set(bold[d]))
+            is_title = pos_set.intersection(title[d])
+            is_header = pos_set.intersection(header[d])
+            is_bold = pos_set.intersection(bold[d])
 
             # Modify the tf-idf to be more "important"/higher score
             if is_title:
@@ -162,17 +154,20 @@ def search(raw_queries, url_table, position_table, bold, header, title) -> None:
                 scores[d]['pos'].append(pos)
             else:
                 scores[d] = {'score': tfidf, 'pos': [pos], 'proximity': 2}
-    print('Checking strong content', time.time() - start_time)
-    start_time = time.time()
     
     for d in scores:
         sequence_len = find_bi_sequences(scores[d]['pos'], scores[d]['proximity'])
         scores[d]['proximity'] = sequence_len   
-    print('Check sequence', time.time() - start_time)  
     
     # If not enough documents found from just checking bi-grams, check 1-gram for some documents now
     # using the same process
     if len(scores) <= 10:
+        with open('index/index.p', 'rb') as file:
+            for i in uni_gram_position:
+                file.seek(i)
+                data = pickle.load(file)
+                found['uni'].update({data['token']: data['posting']})
+            
         for q in uni_gram_tokens:
             for p in found['uni'][q]:  # For each posting list in query
                 d = p[0]  # docID
@@ -180,9 +175,9 @@ def search(raw_queries, url_table, position_table, bold, header, title) -> None:
                 pos = p[2]  # pos
                 
                 pos_set = set(pos)
-                is_title = pos_set.intersection(set(title[d]))
-                is_header = pos_set.intersection(set(header[d]))
-                is_bold = pos_set.intersection(set(bold[d]))
+                is_title = pos_set.intersection(title[d])
+                is_header = pos_set.intersection(header[d])
+                is_bold = pos_set.intersection(bold[d])
     
                 if is_title:
                     tfidf *= 1.5
@@ -199,7 +194,7 @@ def search(raw_queries, url_table, position_table, bold, header, title) -> None:
     
     # Sort the scores in descending order by proximity and score
     scores = sorted(scores.items(), key=lambda i : (-i[1]['proximity'], -i[1]['score']))
-    print(get_url_result(url_table, scores))
+    return scores
 
 def find_bi_sequences(positions, prev):
     sequences = []
@@ -227,7 +222,7 @@ def get_url_result(url_table, scores):
     for a, i in enumerate(scores):
         if a > 9:
             break
-        text += f'{a + 1}. {url_table[i[0]]} --> {i[0]} with proximity: {i[1]["proximity"]}\n'  # Gets the doc id
+        text += f'{a + 1}. {url_table[i[0]]}\n'  # Gets the doc id
     return text if text else 'No Result Found!'
         
 if __name__ == '__main__':
