@@ -8,14 +8,15 @@ from bs4 import BeautifulSoup
 from collections import defaultdict
 from porter2stemmer import Porter2Stemmer
 
-def tokenize(soup) -> tuple[dict, dict]:
+def tokenize(soup):
     """
-    Reads in a string and returns a tuple of two dictionaries.
-    1st dictionary holds tokens and its appearance frequency. (token : frequency)
-    2nd dictionary holds tokens and a list of indexes/positions in the string where it is found.
-
-    :param str_to_tokenize: String to be read.
-    :return: Tuple of two dictionaries holding the frequency and the positions of tokens in the string.
+    Reads in a BeautifulSoup object that stores HTML content.
+    Process and tokenize the content. 
+    Two dictionaries to keep track of token frequency and token position in the document
+    3 extra sets to hold positions of terms that appear in the title, in the headers h1-h1, and are bolded
+    string and returns a tuple of two dictionaries.
+    
+    Returns a dictionary associating keys to the two dictionaries and 3 sets.
     """
     # Keeps track of HOW MANY times a token appears in the string
     # (token : frequency)
@@ -26,17 +27,19 @@ def tokenize(soup) -> tuple[dict, dict]:
     token_position = defaultdict(list)
     
     # Keeps track of important tag positions
-    title_position = set()
+    title_position = set() 
     bold_position = set()  # Holds the <strong> element representing the bold font
     header_position = set()
     
-    bi_gram = []
+    bi_gram = [] # Creates and keeps track of the bi-grams of terms to index
     token = ''
-    position = 0
+    position = 0 # Position index counter
     prev = 0
+    # Set of common 1-2 letter words that may get skipped over (Checked to make sure they don't get skipped)
     common_words = {'a', 'i', 'o', 'u', 'of', 'to', 'in', 'it', 'is', 'be', 'as', 'at', 'so', 'we',
                     'he', 'by', 'or', 'on', 'do', 'if', 'me', 'my', 'up', 'an',' go', 'no', 'us', 'am'}
-    stemmer = Porter2Stemmer()
+    stemmer = Porter2Stemmer() # Stemming to have similar words match with each other by reducing suffixes
+
     # Remove style and script tags because they clutter text
     for tags in soup(['style', 'script']):
         tags.decompose()
@@ -47,44 +50,50 @@ def tokenize(soup) -> tuple[dict, dict]:
         line = line.strip()
         
         # If current line is not a tag, retrieve token data
-        if not (line.startswith('<') and line.endswith('>')) and line:
+        if line and not (line.startswith('<') and line.endswith('>')):
             
             line += ' '  # Add extra trailing whitespace so final token gets added
-            pre = ''.join(i for i in html[index - 1] if i.isalnum())  # Gets opening tag
-            post = ''.join(i for i in html[index + 1] if i.isalnum())  # Gets closing tag
+            # Gets opening tag by checking the index before the current line
+            pre = ''.join(i for i in html[index - 1] if i.isalnum())
+            # Gets closing tag by checking the index after the current line
+            post = ''.join(i for i in html[index + 1] if i.isalnum())
             
+            # Obtaining the token by checking if the characters are ascii and alphanumeric
             for char in line:
                 if char.isascii() and (char.isalnum() or char in {'.', ',', "'"}):
                     if char not in {'.', ',', "'"}:
                         token += char.lower()
                 elif token:  # Tokens separated by non-ascii and non alphanumeric chars
-                    if ((token in common_words) or len(token) > 2 or token.isdigit()) and len(token) < 27:  # Don't include token if longer than 26 characters
+                    # Don't include token if longer than 26 characters or 
+                    # less than 2 characters (except common words and digits)
+                    if ((token in common_words) or len(token) > 2 or token.isdigit()) and len(token) < 27:
                         # PART 1: This part updates the token text, token frequency, token position
-                        stemmed = stemmer.stem(token)
-                        token_frequency[stemmed] += 1
+                        stemmed = stemmer.stem(token) # Stemming to reduce suffixes and match words with similar stems
+                        # Track the stemmed token
+                        token_frequency[stemmed] += 1 
                         token_position[stemmed].append(position)
                         
                         # PART 2: This part updates title, header, bold positions
-                        if pre == 'title':
+                        if pre == 'title': # title can't have other tags in it (appears in pre, also in post)
                             title_position.add(position)
                         elif 'strong' in pre or 'strong' in post:
                             bold_position.add(position)
                         elif any(t in pre or t in post for t in {'h1', 'h2', 'h3'}):
                             header_position.add(position)
                         
-                        # PART 3: Update gram-token
+                        # PART 3: Update bi-gram-token
                         bi_gram.append(stemmed)
-                        
+                    # Processing the bi-gram list    
                     if len(bi_gram) == 2:
                         if abs(prev - position) == 1:  # Add bi-gram token only if position is next to each other
                             bi_gram_token = f'{bi_gram[0]} {bi_gram[1]}'
                             token_frequency[bi_gram_token] += 1
                             token_position[bi_gram_token].extend([prev, position])
-                            bi_gram.pop(0)
+                            bi_gram.pop(0) # Pop the first gram so another token can be added in to consider for bi-gram later
                             
-                    prev = position  # Keep track of current token position
-                    position += 1
-                    token = ''
+                    prev = position  # Keep track of current token position (used to check bi-gram positions)
+                    position += 1 # Increment position
+                    token = '' # Reset token builder
     return {'tk_freq': token_frequency, 'tk_pos': token_position, 'ti_pos': title_position, 'bo_pos': bold_position, 'he_pos': header_position}
 
 def get_file_list(file_dir : str, extension : str) -> list[str]:
@@ -137,7 +146,8 @@ def dump_index(indexes, path) -> None:
     
 def dump_bookkeeping_data(urls, titles, bolds, headers):
     """
-    Reads in many bookkeeping data structures and dump them to disk.
+    Reads in many bookkeeping data structures and dump them to disk. They are lists and each index
+    corresponds to a unique docID and holds data regarding that document.
 
     :param urls: List containing url corresponding to docIDs.
     :param titles: List containing title position corresponding to docIDs.
