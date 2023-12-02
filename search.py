@@ -63,10 +63,10 @@ def start():
         
     query = input('Enter search query: ')
     while query:
-        start_time = time.time()
+        start_time = time.process_time()
         scores = search(query, position_table, bold_table, header_table, title_table)
-        print(get_url_result(url_table, scores))
-        print(f'Response Time: {time.time() - start_time:.10f}')
+        print('\n' + get_url_result(url_table, scores).rstrip())
+        print(f'Response Time: {time.process_time() - start_time:.10f}\n')
         # print(f'The result-set count is: {len(scores)}')
         query = input('Enter search query: ')
 
@@ -116,7 +116,6 @@ def search(raw_queries, position_table, bold, header, title) -> None:
             data = pickle.load(file)
             found['bi'].update({data['token']: data['posting']})
     
-    start_time = time.time()
     # Calculate the scores for each document and how relevant it is to the query.
     # First modifies the current tf-idf of a document depending on if any of the query words appear in
     # important HTML tags (title, header, bold) for the document.
