@@ -64,9 +64,9 @@ def tokenize(soup):
                     if char not in {'.', ',', "'"}:
                         token += char.lower()
                 elif token:  # Tokens separated by non-ascii and non alphanumeric chars
-                    # Don't include token if longer than 26 characters or 
+                    # Don't include token if longer than 16 characters or 
                     # less than 2 characters (except common words and digits)
-                    if ((token in common_words) or len(token) > 2 or token.isdigit()) and len(token) < 27:
+                    if ((token in common_words) or len(token) > 2 or token.isdigit()) and len(token) < 17:
                         # PART 1: This part updates the token text, token frequency, token position
                         stemmed = stemmer.stem(token) # Stemming to reduce suffixes and match words with similar stems
                         # Track the stemmed token
